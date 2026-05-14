@@ -29,6 +29,8 @@ export function insertNode(parent: TaroElement, node: TaroNode, marker?: TaroNod
 
 export function insert(parent: TaroElement, value: unknown, marker?: TaroNode | null) {
   if (typeof value === 'function') {
+    // Universal JSX passes dynamic children as accessors. createRenderEffect is
+    // used instead of createEffect so the first mini data tree is produced sync.
     createRenderEffect(() => {
       setDynamic(parent, (value as Accessor)(), marker ?? null)
     })
@@ -100,6 +102,8 @@ export function dispose(root: TaroNode) {
 export { batch }
 
 function setDynamic(parent: TaroElement, value: unknown, marker: TaroNode | null) {
+  // Keep the previous dynamic range per parent. This is enough for the current
+  // mini subset; keyed reconciliation can replace this later.
   const previous = currentValues.get(parent) ?? []
   for (const node of previous) parent.removeChild(node)
   const next = normalize(value)
@@ -115,5 +119,7 @@ function normalize(value: unknown): TaroNode[] {
 }
 
 function isTaroNode(value: unknown): value is TaroNode {
+  // App/page bundles can load different copies of the class constructors, so
+  // instanceof is too fragile here.
   return !!value && typeof value === 'object' && 'sid' in value && 'childNodes' in value && 'ownerDocument' in value
 }

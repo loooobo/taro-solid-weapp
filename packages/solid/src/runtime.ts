@@ -50,6 +50,8 @@ export function createSolidApp(App: SolidComponent, config: Record<string, unkno
       mounted.set(id, root)
       appRoot.appendChild(root)
       render(() => {
+        // Page instances are keyed by the final $taroPath so lifecycle hooks
+        // registered during render can be found by createPageConfig.
         injectPageInstance({ id, type: 'page' }, id)
         return component({ tid: id })
       }, root)

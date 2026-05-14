@@ -13,6 +13,8 @@ import { ${loaderMeta.creator} } from '${loaderMeta.creatorLocation}';
 ${component.source}
 var config = ${config};
 window.__taroAppConfig = config;
+// Use globalThis.App so a user-defined function named App does not shadow the
+// mini-program constructor inside the bundled module scope.
 var inst = globalThis.App(${loaderMeta.creator}(component, ${loaderMeta.frameworkArgs}));
 export default inst;
 `

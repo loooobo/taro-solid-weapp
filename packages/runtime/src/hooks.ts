@@ -28,6 +28,8 @@ class Hooks {
 const globalKey = '__solidWeappHooks'
 const shared = globalThis as typeof globalThis & { [globalKey]?: Hooks }
 
+// Hooks must be shared by app.js and page.js bundles; otherwise page loaders
+// would not see lifecycle hooks registered during app startup.
 export const hooks = shared[globalKey] ??= new Hooks()
 
 hooks.tap('getMiniLifecycleImpl', () => ({

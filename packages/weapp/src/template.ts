@@ -18,6 +18,8 @@ export class Template {
 
   readonly supportXS = true
   readonly components = ['view', 'text', 'button', 'input', 'image', 'scroll-view']
+  // WeChat WXML does not reliably expand self-recursive templates. Generate a
+  // finite stack of node_N templates, matching Taro's non-recursive direction.
   readonly maxTemplateDepth = 16
 
   buildXsTemplate(filePath = './utils') {

@@ -12,6 +12,8 @@ const shared = globalThis as typeof globalThis & {
 const instances = shared[globalInstancesKey] ??= new Map<string, any>()
 shared[globalIdKey] ??= 0
 
+// Instance ids must advance globally because app/page/component entries can be
+// evaluated independently in the mini-program runtime.
 function nextId() {
   shared[globalIdKey] = (shared[globalIdKey] ?? 0) + 1
   return shared[globalIdKey]
@@ -69,6 +71,8 @@ export function createPageConfig(component: any, pageName = `page_${nextId()}`, 
       this.$taroPath = getPath(pageName, uniqueOptions)
       this.$taroParams = uniqueOptions
       Current.router = { params: uniqueOptions, path: `/${pageName}`, $taroPath: this.$taroPath }
+      // createSolidApp owns the actual Solid render root; page config only
+      // supplies the mini page ctx so root.performUpdate can call setData.
       Current.app?.mount?.(component, this.$taroPath, () => {
         const inst = getPageInstance(this.$taroPath)
         if (inst) Object.assign(inst, component)

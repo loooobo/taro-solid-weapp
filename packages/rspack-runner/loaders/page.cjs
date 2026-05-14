@@ -15,6 +15,7 @@ module.exports = function pageLoader(source) {
 ${component.source}
 var config = ${config};
 var taroOption = createPageConfig(component, '${pageName}', { root: { cn: [] } }, config || {});
+// Match the App loader: Page is a mini-program global, not the page component.
 var inst = globalThis.Page(taroOption);
 export default component;
 `

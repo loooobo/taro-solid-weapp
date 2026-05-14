@@ -29,6 +29,8 @@ export async function runRspack(ctx: MiniCompilerContext, watch = false) {
       path: ctx.outputRoot,
       filename: '[name].js',
       globalObject: 'wx',
+      // DevTools often locks dist on Windows; overwrite files instead of
+      // deleting the directory before each build.
       clean: false
     },
     optimization: {
@@ -38,6 +40,8 @@ export async function runRspack(ctx: MiniCompilerContext, watch = false) {
     resolve: {
       extensions: ['.tsx', '.ts', '.jsx', '.js', '.json'],
       alias: {
+        // Force client Solid semantics in mini builds; the default package
+        // export can resolve to a server variant under Node-like conditions.
         'solid-js$': 'solid-js/dist/solid.js'
       }
     },
@@ -115,6 +119,8 @@ function babelRule() {
       configFile: false,
       presets: [
         ['@babel/preset-typescript', { isTSX: true, allExtensions: true }],
+        // Taro's Solid JSX package is named like a plugin but exposes a Babel
+        // preset wrapper. The universal branch targets our reconciler package.
         ['module:babel-plugin-transform-solid-jsx', {
           generate: 'universal',
           uniqueTransform: true,

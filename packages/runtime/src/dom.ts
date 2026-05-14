@@ -95,6 +95,8 @@ export class TaroNode {
     while (node.parentNode) node = node.parentNode
     let current: TaroNode | null = this
     while (current) {
+      // Prefer the nearest page root with a mini-program ctx; the app root has
+      // no setData target and should not swallow nested page updates.
       if (current instanceof TaroRootElement && current.ctx) root = current
       current = current.parentNode
     }
@@ -294,6 +296,8 @@ export class TaroDocument {
 const globalDocumentKey = '__solidWeappDocument'
 const sharedDocument = globalThis as typeof globalThis & { [globalDocumentKey]?: TaroDocument }
 
+// Shared document keeps sid/id lookup stable when app and page code are loaded
+// from different entry bundles.
 export const document = sharedDocument[globalDocumentKey] ??= new TaroDocument()
 
 export function createEvent(type: string, init?: { target?: TaroElement | null; detail?: unknown }) {
@@ -308,6 +312,8 @@ export const eventSource = {
 }
 
 export function eventHandler(mpEvent: any) {
+  // WXML events only give us data-sid, so bridge back to the in-memory node
+  // before dispatching through the DOM-style bubbling path.
   const sid = mpEvent?.currentTarget?.dataset?.sid ?? mpEvent?.target?.dataset?.sid
   const targetSid = mpEvent?.target?.dataset?.sid ?? sid
   const current = sid ? document.getElementBySid<TaroElement>(sid) : null
