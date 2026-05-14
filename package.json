@@ -1,0 +1,29 @@
+{
+  "name": "taro-solid-weapp-lite",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "examples/*"
+  ],
+  "scripts": {
+    "build:packages": "tsc -b packages/runtime packages/solid packages/weapp packages/rspack-runner",
+    "build:example": "npm run build:packages && npm --workspace @examples/basic run build",
+    "build": "npm run build:example",
+    "dev": "npm run build:packages && npm --workspace @examples/basic run dev",
+    "typecheck": "tsc -b --pretty false",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.26.0",
+    "@babel/preset-typescript": "^7.26.0",
+    "@rspack/core": "^1.1.8",
+    "@types/node": "^22.10.2",
+    "babel-loader": "^9.2.1",
+    "babel-plugin-transform-solid-jsx": "4.2.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

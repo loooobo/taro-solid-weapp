@@ -1,0 +1,28 @@
+{
+  "name": "@taro-solid-weapp/rspack-runner",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "solid-weapp-rspack": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@taro-solid-weapp/solid": "0.1.0",
+    "@taro-solid-weapp/weapp": "0.1.0",
+    "@rspack/core": "^1.1.8",
+    "babel-loader": "^9.2.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2"
+  },
+  "scripts": {
+    "build": "tsc -b"
+  }
+}

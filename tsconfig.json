@@ -1,0 +1,10 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/runtime" },
+    { "path": "packages/solid" },
+    { "path": "packages/weapp" },
+    { "path": "packages/rspack-runner" },
+    { "path": "examples/basic" }
+  ]
+}

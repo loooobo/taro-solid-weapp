@@ -1,0 +1,17 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "preserve",
+    "jsxImportSource": "@taro-solid-weapp/solid",
+    "rootDir": "src",
+    "outDir": "dist-types",
+    "composite": true
+  },
+  "references": [
+    { "path": "../../packages/runtime" },
+    { "path": "../../packages/solid" },
+    { "path": "../../packages/weapp" },
+    { "path": "../../packages/rspack-runner" }
+  ],
+  "include": ["src/**/*.ts", "src/**/*.tsx"]
+}

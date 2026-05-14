@@ -1,0 +1,32 @@
+{
+  "name": "@taro-solid-weapp/solid",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./runtime": {
+      "types": "./dist/runtime.d.ts",
+      "default": "./dist/runtime.js"
+    },
+    "./reconciler": {
+      "types": "./dist/reconciler.d.ts",
+      "default": "./dist/reconciler.js"
+    },
+    "./jsx-runtime": {
+      "types": "./dist/jsx-runtime.d.ts",
+      "default": "./dist/jsx-runtime.js"
+    }
+  },
+  "dependencies": {
+    "@taro-solid-weapp/runtime": "0.1.0",
+    "solid-js": "^1.9.3"
+  },
+  "scripts": {
+    "build": "tsc -b"
+  }
+}

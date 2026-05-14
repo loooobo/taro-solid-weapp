@@ -1,0 +1,21 @@
+{
+  "name": "@examples/basic",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node ../../packages/rspack-runner/dist/cli.js",
+    "dev": "node ../../packages/rspack-runner/dist/cli.js --watch",
+    "typecheck": "tsc -b --pretty false"
+  },
+  "dependencies": {
+    "@taro-solid-weapp/rspack-runner": "0.1.0",
+    "@taro-solid-weapp/solid": "0.1.0",
+    "@taro-solid-weapp/runtime": "0.1.0",
+    "@taro-solid-weapp/weapp": "0.1.0",
+    "solid-js": "^1.9.3"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2"
+  }
+}
