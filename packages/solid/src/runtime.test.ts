@@ -1,6 +1,6 @@
 import { createSignal } from 'solid-js/dist/solid.js'
 import { describe, expect, it, vi } from 'vitest'
-import { createEvent, createPageConfig, eventHandler } from '@taro-solid-weapp/runtime'
+import { createComponentConfig, createEvent, createPageConfig, eventHandler, getPageInstance } from '@taro-solid-weapp/runtime'
 import { createSolidApp } from './runtime.js'
 import { createElement, insert, setProp } from './reconciler.js'
 
@@ -72,6 +72,75 @@ describe('Solid app and page bridge', () => {
     expect(childListener).toHaveBeenCalledOnce()
     expect(parentListener).not.toHaveBeenCalled()
   })
+
+  it('runs page lifecycle hooks around mount and unload', async () => {
+    createSolidApp(() => null, {})
+
+    const calls: string[] = []
+    const lifecycle = {
+      onLoad: vi.fn(() => calls.push('onLoad')),
+      onReady: vi.fn(() => calls.push('onReady')),
+      onShow: vi.fn(() => calls.push('onShow')),
+      onHide: vi.fn(() => calls.push('onHide')),
+      onUnload: vi.fn(() => calls.push('onUnload'))
+    }
+
+    function PageComponent() {
+      const view = createElement('view')
+      insert(view, 'life')
+      return view
+    }
+    Object.assign(PageComponent, lifecycle)
+
+    const page = createPageConfig(PageComponent, 'pages/lifecycle/index', { root: { cn: [] } }, {})
+    const ctx = miniCtx()
+
+    page.onLoad.call(ctx, { foo: 'bar' })
+    page.onReady.call(ctx)
+    expect(lifecycle.onReady).not.toHaveBeenCalled()
+
+    await flush()
+    expect(calls).toEqual(['onLoad', 'onReady'])
+    expect(lifecycle.onLoad).toHaveBeenCalledWith(expect.objectContaining({ foo: 'bar' }))
+
+    page.onShow.call(ctx, { scene: 1001 })
+    await flush()
+    page.onHide.call(ctx)
+
+    const path = ctx.$taroPath
+    expect(getPageInstance(path)).toBeTruthy()
+    page.onUnload.call(ctx)
+
+    expect(calls).toEqual(['onLoad', 'onReady', 'onShow', 'onHide', 'onUnload'])
+    expect(lifecycle.onShow).toHaveBeenCalledWith({ scene: 1001 })
+    expect(getPageInstance(path)).toBeUndefined()
+  })
+
+  it('mounts and unmounts a component config with its mini component instance', async () => {
+    const app = createSolidApp(() => null, {})
+    const unmount = vi.spyOn(app, 'unmount')
+
+    function ComponentView() {
+      const view = createElement('view')
+      insert(view, 'component ready')
+      return view
+    }
+
+    const component = createComponentConfig(ComponentView, 'components/card/card', { root: { cn: [] } })
+    const ctx = miniCtx({
+      getPageId: () => 'host-page'
+    })
+
+    component.attached.call(ctx)
+    await flush()
+
+    expect(ctx.$taroPath).toBe('components/card/card?id=host-page')
+    expect(ctx.setData).toHaveBeenCalledWith(expect.objectContaining({ root: expect.any(Object) }), expect.any(Function))
+    expect(collectText(ctx.data.root).join('')).toContain('component ready')
+
+    component.detached.call(ctx)
+    expect(unmount).toHaveBeenCalledWith(ctx.$taroPath)
+  })
 })
 
 function findNode(root: any, name: string): any {
@@ -82,6 +151,23 @@ function findNode(root: any, name: string): any {
     if (found) return found
   }
   return null
+}
+
+function collectText(root: any): string[] {
+  if (!root) return []
+  const own = root.nn === '#text' ? [String(root.v)] : []
+  return own.concat(...(root.cn ?? []).map(collectText))
+}
+
+function miniCtx(extra: Record<string, unknown> = {}) {
+  return {
+    data: {} as Record<string, unknown>,
+    setData: vi.fn(function (this: any, data: Record<string, unknown>, cb?: () => void) {
+      this.data = { ...this.data, ...data }
+      cb?.()
+    }),
+    ...extra
+  } as any
 }
 
 function flush() {

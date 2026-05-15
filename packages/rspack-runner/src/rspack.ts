@@ -1,3 +1,4 @@
+import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import rspack from '@rspack/core'
@@ -28,14 +29,31 @@ export async function runRspack(ctx: MiniCompilerContext, watch = false) {
     output: {
       path: ctx.outputRoot,
       filename: '[name].js',
+      chunkFilename: '[name].js',
+      chunkLoading: 'require',
+      chunkFormat: 'commonjs',
       globalObject: 'wx',
       // DevTools often locks dist on Windows; overwrite files instead of
       // deleting the directory before each build.
       clean: false
     },
     optimization: {
-      splitChunks: false,
-      runtimeChunk: false
+      runtimeChunk: { name: 'runtime' },
+      splitChunks: {
+        chunks: 'all',
+        minSize: 0,
+        cacheGroups: {
+          default: false,
+          defaultVendors: false,
+          common: {
+            name: 'common',
+            chunks: 'all',
+            minChunks: 2,
+            enforce: true,
+            reuseExistingChunk: true
+          }
+        }
+      }
     },
     resolve: {
       extensions: ['.tsx', '.ts', '.jsx', '.js', '.json'],
@@ -85,7 +103,7 @@ export async function runRspack(ctx: MiniCompilerContext, watch = false) {
       new rspack.DefinePlugin({
         'process.env.TARO_PLATFORM': JSON.stringify('mini'),
         'process.env.TARO_ENV': JSON.stringify('weapp'),
-        'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV ?? 'development')
+        'process.env.NODE_ENV': JSON.stringify('development')
       })
     ]
   }
@@ -95,8 +113,16 @@ export async function runRspack(ctx: MiniCompilerContext, watch = false) {
   if (watch) {
     await emitMiniAssets(ctx)
     compiler.watch({}, (error, stats) => {
-      report(error, stats)
-      emitMiniAssets(ctx).catch(err => console.error(err))
+      const failed = report(error, stats)
+      Promise.resolve()
+        .then(async () => {
+          if (!failed) {
+            recordCommonChunks(ctx, stats)
+            await patchMiniChunkRequires(ctx)
+          }
+          await emitMiniAssets(ctx)
+        })
+        .catch(err => console.error(err))
     })
     return
   }
@@ -104,10 +130,12 @@ export async function runRspack(ctx: MiniCompilerContext, watch = false) {
   await new Promise<void>((resolve, reject) => {
     compiler.run((error, stats) => {
       const failed = report(error, stats)
+      if (!failed) recordCommonChunks(ctx, stats)
       compiler.close(() => undefined)
       failed ? reject(failed) : resolve()
     })
   })
+  await patchMiniChunkRequires(ctx)
   await emitMiniAssets(ctx)
 }
 
@@ -147,4 +175,82 @@ function report(error: Error | null | undefined, stats: rspack.Stats | undefined
     return new Error('Rspack build failed')
   }
   return undefined
+}
+
+function recordCommonChunks(ctx: MiniCompilerContext, stats: rspack.Stats | undefined) {
+  if (!stats) return
+
+  const entryNames = new Set(['app', ...ctx.pages])
+  const info = stats.toJson({ all: false, chunks: true })
+  const chunks = info.chunks ?? []
+  const commonChunks = new Set<string>()
+
+  for (const chunk of chunks) {
+    const names = (chunk.names ?? []).map(String).filter(Boolean)
+    if (names.some(name => entryNames.has(name))) continue
+
+    if (names.length) {
+      for (const name of names) commonChunks.add(name)
+      continue
+    }
+
+    for (const file of chunk.files ?? []) {
+      if (file.endsWith('.js')) commonChunks.add(path.basename(file, '.js'))
+    }
+  }
+
+  ctx.commonChunks = [...commonChunks].sort((left, right) => {
+    if (left === 'runtime') return -1
+    if (right === 'runtime') return 1
+    return left.localeCompare(right)
+  })
+}
+
+async function patchMiniChunkRequires(ctx: MiniCompilerContext) {
+  const chunks = ctx.commonChunks.filter(chunk => chunk !== 'runtime')
+  if (!chunks.length) return
+
+  await patchRuntimeChunkLoader(ctx, chunks)
+  await Promise.all(['app', ...ctx.pages].map(entry => patchEntryChunkPreloads(ctx, entry, chunks)))
+}
+
+async function patchRuntimeChunkLoader(ctx: MiniCompilerContext, chunks: string[]) {
+  const file = ctx.getScriptPath('runtime')
+  const code = await fs.readFile(file, 'utf8')
+  const dynamicRequire = 'installChunk(require("./" + __webpack_require__.u(chunkId)));'
+  if (!code.includes(dynamicRequire)) return
+
+  const staticRequire = chunks
+    .map(chunk => {
+      return `if (${JSON.stringify(chunk)} === chunkId) {
+			installChunk(require(${JSON.stringify(`./${chunk}.js`)}));
+			return;
+		}`
+    })
+    .join(' else ')
+
+  await fs.writeFile(file, code.replace(dynamicRequire, `${staticRequire}
+		throw new Error("Unknown mini chunk: " + chunkId);`))
+}
+
+async function patchEntryChunkPreloads(ctx: MiniCompilerContext, entry: string, chunks: string[]) {
+  const file = ctx.getScriptPath(entry)
+  const code = await fs.readFile(file, 'utf8')
+  const marker = '__webpack_require__.C(exports)'
+  if (!code.includes(marker) || code.includes('__solidWeappStaticChunkPreload')) return
+
+  const entryDir = path.dirname(file)
+  const preloads = chunks.map(chunk => {
+    const chunkFile = path.join(ctx.outputRoot, `${chunk}.js`)
+    return `__webpack_require__.C(require(${JSON.stringify(relativeRequire(entryDir, chunkFile))}));`
+  })
+
+  await fs.writeFile(file, code.replace(marker, `${marker}
+// __solidWeappStaticChunkPreload: WeChat DevTools only collects static require() calls.
+${preloads.join('\n')}`))
+}
+
+function relativeRequire(fromDir: string, file: string) {
+  const relative = path.relative(fromDir, file).replaceAll(path.sep, '/')
+  return relative.startsWith('.') ? relative : `./${relative}`
 }

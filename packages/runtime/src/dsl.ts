@@ -127,10 +127,11 @@ export function createComponentConfig(component: any, componentName = `component
     data,
     [ATTACHED](this: any) {
       const path = getPath(componentName, { id: this.getPageId?.() ?? nextId() })
+      this.$taroPath = path
       Current.app?.mount?.(component, path, undefined, this)
     },
     [DETACHED](this: any) {
-      Current.app?.unmount?.(componentName)
+      Current.app?.unmount?.(this.$taroPath ?? componentName)
     },
     methods: { eh: eventHandler }
   }

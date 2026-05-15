@@ -1,6 +1,6 @@
 # Solid WeApp Rspack Lite Memory
 
-更新时间：2026-05-14
+更新时间：2026-05-15
 
 ## 当前目标
 
@@ -24,7 +24,8 @@
   - `Current/getCurrentInstance`。
   - `hooks/perf/nextTick` 最小实现。
   - 事件派发、冒泡、`stopPropagation`、mini `eventHandler` 桥接。
-  - `Current/hooks/document/page instances` 已挂到 `globalThis`，解决 app/page bundle 各打一份 runtime 后状态不共享的问题。
+  - `Current/hooks/document/page instances` 已挂到 `globalThis`，作为跨 bundle / 未来分包场景的状态共享防御。
+  - `createComponentConfig` 已有最小 attached/detached 桥接，detached 会使用 attached 时记录的 `$taroPath` 做成对 unmount。
 - `solid` 已实现：
   - `getLoaderMeta()`，兼容 `creator/createSolidApp/creatorLocation/frameworkArgs`。
   - `createSolidApp()`。
@@ -43,6 +44,9 @@
   - app/page config 收集。
   - WXML/JSON/WXS asset emit。
   - `output.clean=false`，避免微信开发者工具占用 `dist` 时 Windows 报 `EBUSY`。
+  - app/page shared runtime chunk：`runtime.js` + `common.js`，入口脚本通过小程序同步静态 `require` 加载公共 chunk，避免 app/page 各自内联 runtime、solid adapter、solid-js。
+  - 构建后会 patch 入口脚本，插入 `__webpack_require__.C(require("./common.js"))` / 页面相对路径 preload；同时把 Rspack runtime 的动态 chunk require 改成静态分支，规避微信开发者工具不收集动态 require 的问题。
+  - `MiniCompilerContext.commonChunks` 会从 Rspack stats 写入实际公共 chunk 名，当前示例为 `["runtime", "common"]`。
 - 示例应用已实现：
   - `Hello Solid WeApp`
   - signal 更新
@@ -84,15 +88,36 @@ npm run build:example
   - page `onLoad`
   - signal 更新触发 root `setData`
   - tap 事件触发 signal 更新。
+- Rspack runner 构建集成：
+  - 断言 `app.js/app.json/runtime.js/common.js/base.wxml/utils.wxs` 与页面 `.js/.json/.wxml` 均存在。
+  - 断言 page `.json` 合并页面配置，page `.wxml` 正确引用相对路径 `base.wxml`。
+  - 断言 `dist/runtime.js` 与 `dist/common.js` 存在。
+  - 断言 `app.js` 使用 `require("./runtime.js")` 并静态 preload `require("./common.js")`，嵌套页面使用 `require("../../runtime.js")` 并静态 preload `require("../../common.js")`。
+  - 断言 `runtime.js` 不再包含 `require("./" + __webpack_require__.u(chunkId))` 动态 require。
+  - 断言 `solid-js` 与 runtime 模块进入 `common.js`，不再同时内联到 app/page。
+  - mock 执行生成的公共 chunk + app/page 入口后，tap 事件可更新到 `count: 1`。
+- 页面/组件运行时集成：
+  - page `onLoad/onReady/onShow/onHide/onUnload` 顺序与卸载清理已覆盖。
+  - `createComponentConfig` 最小 attached/detached 已覆盖：attached 可挂载 Solid 组件并 setData，detached 调用同一 `$taroPath` unmount。
 - mock 执行生成的 `dist/app.js + pages/index/index.js`，可收集文本：
   - `Hello Solid WeApp`
   - `count: 0`
   - `signal/event/ref`
 
+示例构建当前输出形态：
+
+```text
+examples/basic/dist/app.js
+examples/basic/dist/runtime.js
+examples/basic/dist/common.js
+examples/basic/dist/pages/index/index.js
+```
+
 ## 当前已知坑位
 
 - 微信小程序页面实际渲染依赖 `base.wxml` 非递归展开；普通递归模板会只显示第一层 root view。
-- `app.js` 与 `page.js` 在当前构建模式下会各自打包 runtime，必须通过 `globalThis` 共享 `Current/document/hooks/instances`。
+- 主包 app/page 已通过 Rspack `runtime.js + common.js` 共享公共模块；`globalThis` 状态共享仍保留，防御未来分包、独立 bundle 或外部化 require 场景。
+- 小程序公共 chunk 依赖 CommonJS 风格同步静态 `require`。微信开发者工具不会可靠收集 Rspack 生成的动态 `require("./" + chunkName)`，因此 runner 当前固定 `chunkLoading: "require"`、`chunkFormat: "commonjs"`、稳定文件名 `[name].js`，并做静态 require patch；暂不使用 hash 文件名。
 - Solid 默认入口在非浏览器环境可能走 server 行为，runner 里必须 alias 到 `solid-js/dist/solid.js`。
 - 微信开发者工具打开 `dist` 时，Windows 上删除目录可能 `EBUSY`，runner 不能用整目录 clean。
 - 当前模板最大深度暂定 16 层，后续需要变成可配置或复用 Taro 更完整的 non-recursive template 策略。
@@ -115,19 +140,15 @@ npm run build:example
   - `fileType`
   - `filesConfig`
   - `nativeComponents`
-  - `commonChunks`
+  - `commonChunks` 已有基础写入，后续需要接入更完整的使用方。
   - `getScriptPath/getTemplatePath/getConfigPath`
 - 构建集成测试断言 dist 文件：
-  - `app.js/app.json`
-  - `pages/index/index.js/.wxml/.json`
-  - `base.wxml`
-  - `utils.wxs`
-  - `custom-wrapper` 条件输出。
+  - 已覆盖公共 chunk、app/page JS require 路径、mock 执行、app/page JSON/WXML、`base.wxml`、`utils.wxs`。
+  - 仍需补 `custom-wrapper` 条件输出（本轮明确暂不做）。
 - 运行时集成测试继续补：
   - 嵌套组件更新
   - 列表增删重排
-  - 页面 `onShow/onHide/onReady/onUnload`
-  - `createComponentConfig`
+  - 更完整的 `createComponentConfig` properties/observers/relations（本轮不做）。
 
 优先级 P2：
 
@@ -140,7 +161,6 @@ npm run build:example
 - 支持 JS/TS 配置更多格式和错误提示。
 - watch 模式下补 asset 增量重发与日志。
 - 输出更小 bundle：
-  - shared runtime chunk 策略
   - external/require 策略评估
   - 裁剪未使用的 Solid/Taro 逻辑。
 
