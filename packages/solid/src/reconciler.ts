@@ -14,6 +14,7 @@ type Accessor<T = unknown> = () => T
 const disposers = new WeakMap<TaroNode, () => void>()
 const currentValues = new WeakMap<TaroElement, TaroNode[]>()
 const eventProps = new WeakMap<TaroElement, Map<string, EventListenerRecord>>()
+const dynamicPlaceholders = new WeakSet<TaroNode>()
 
 interface EventListenerRecord {
   type: string
@@ -98,7 +99,7 @@ export function memo<T>(fn: () => T) {
 
 export function render(code: () => unknown, root: TaroElement) {
   const dispose = createRoot((dispose: () => void) => {
-    insert(root, code)
+    insert(root, untrack(code))
     return dispose
   })
   disposers.set(root, dispose)
@@ -194,13 +195,49 @@ function setDynamic(parent: TaroElement, value: unknown, marker: TaroNode | null
   // Keep the previous dynamic range per parent. This is enough for the current
   // mini subset; keyed reconciliation can replace this later.
   const previous = currentValues.get(parent) ?? []
+  const normalized = normalize(value)
+  const next = normalized.length ? normalized : [createPlaceholder()]
+  const previousLogical = logicalNodes(previous)
+
+  if (previous.length === 1 && next.length === 1) {
+    parent.replaceChild(next[0], previous[0])
+    currentValues.set(parent, next)
+    return
+  }
+
+  if (!marker && isPrefix(previousLogical, normalized)) {
+    const added = normalized.slice(previousLogical.length)
+    for (const node of added) parent.insertBefore(node, null)
+    currentValues.set(parent, previous.concat(added))
+    return
+  }
+
   for (const node of previous) parent.removeChild(node)
-  const next = normalize(value)
   currentValues.set(parent, next)
   for (const node of next) parent.insertBefore(node, marker)
 }
 
+function logicalNodes(nodes: TaroNode[]) {
+  return nodes.filter(node => !isPlaceholder(node))
+}
+
+function isPrefix(previous: TaroNode[], next: TaroNode[]) {
+  if (!previous.length || previous.length >= next.length) return false
+  return previous.every((node, index) => node === next[index])
+}
+
+function createPlaceholder() {
+  const node = document.createTextNode('')
+  dynamicPlaceholders.add(node)
+  return node
+}
+
+function isPlaceholder(node: TaroNode) {
+  return dynamicPlaceholders.has(node)
+}
+
 function normalize(value: unknown): TaroNode[] {
+  if (typeof value === 'function') return normalize((value as Accessor)())
   if (value == null || value === false || value === true) return []
   if (Array.isArray(value)) return value.flatMap(normalize)
   if (isTaroNode(value)) return [value]

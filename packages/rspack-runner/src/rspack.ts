@@ -60,7 +60,11 @@ export async function runRspack(ctx: MiniCompilerContext, watch = false) {
       alias: {
         // Force client Solid semantics in mini builds; the default package
         // export can resolve to a server variant under Node-like conditions.
-        'solid-js$': 'solid-js/dist/solid.js'
+        'solid-js$': 'solid-js/dist/solid.js',
+        // Keep store on the same non-dev client runtime as solid-js. In
+        // development mode the package export resolves to store/dist/dev.js,
+        // which expects solid-js/dist/dev.js and crashes when DEV is undefined.
+        'solid-js/store$': 'solid-js/store/dist/store.js'
       }
     },
     module: {

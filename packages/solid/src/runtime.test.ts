@@ -1,4 +1,4 @@
-import { createSignal } from 'solid-js/dist/solid.js'
+import { createSignal, For, Show } from 'solid-js/dist/solid.js'
 import { describe, expect, it, vi } from 'vitest'
 import { createComponentConfig, createEvent, createPageConfig, document, eventHandler, getPageInstance } from '@taro-solid-weapp/runtime'
 import { createSolidApp } from './runtime.js'
@@ -23,7 +23,7 @@ describe('Solid app and page bridge', () => {
     const ctx = {
       data: {},
       setData: vi.fn(function (this: any, data: Record<string, unknown>, cb?: () => void) {
-        this.data = { ...this.data, ...data }
+        applySetData(this.data, data)
         cb?.()
       })
     }
@@ -41,6 +41,9 @@ describe('Solid app and page bridge', () => {
     })
     await flush()
 
+    const update = ctx.setData.mock.calls.at(-1)?.[0]
+    expect(update).not.toHaveProperty('root')
+    expect(update).toHaveProperty('root.cn[0].cn[0]')
     button = findNode((ctx.data as any).root, 'button')
     expect(button?.cn?.[0]?.v).toBe('count:1')
   })
@@ -214,15 +217,231 @@ describe('Solid app and page bridge', () => {
     const button = findNode(ctx.data.root, 'button')
     tap(button)
     await flush()
+    let update = ctx.setData.mock.calls.at(-1)?.[0]
+    expect(update).not.toHaveProperty('root')
+    expect(update).toHaveProperty('root.cn[0].cn[1].cn')
     expect(textValues(ctx.data.root)).toEqual(['a', 'b', 'c', 'd'])
 
     tap(button)
     await flush()
+    update = ctx.setData.mock.calls.at(-1)?.[0]
+    expect(update).not.toHaveProperty('root')
+    expect(update).toHaveProperty('root.cn[0].cn[1].cn')
     expect(textValues(ctx.data.root)).toEqual(['a', 'c', 'd'])
 
     tap(button)
     await flush()
+    update = ctx.setData.mock.calls.at(-1)?.[0]
+    expect(update).not.toHaveProperty('root')
+    expect(update).toHaveProperty('root.cn[0].cn[1].cn')
     expect(textValues(ctx.data.root)).toEqual(['c', 'a', 'd'])
+  })
+
+  it('appends For items without updating existing sibling item paths', async () => {
+    createSolidApp(() => null, {})
+
+    function PageComponent() {
+      const [items, setItems] = createSignal(['a', 'b'])
+      const root = createElement('view')
+      const button = createElement('button')
+      const list = createElement('view')
+
+      setProp(button, 'onTap', () => setItems([...items(), 'c']))
+      insert(button, 'append')
+      insert(list, createComponent(For, {
+        get each() {
+          return items()
+        },
+        children(item: string) {
+          const text = createElement('text')
+          insert(text, item)
+          return text
+        }
+      }))
+      insert(root, [button, list])
+      return root
+    }
+
+    const page = createPageConfig(PageComponent, 'pages/for-append/index', { root: { cn: [] } }, {})
+    const ctx = miniCtx()
+
+    page.onLoad.call(ctx, {})
+    await flush()
+    expect(textValues(ctx.data.root)).toEqual(['a', 'b'])
+    ctx.setData.mockClear()
+
+    tap(findNode(ctx.data.root, 'button'))
+    await flush()
+
+    const update = ctx.setData.mock.calls.at(-1)?.[0]
+    expect(update).toEqual({
+      'root.cn[0].cn[1].cn[2]': expect.objectContaining({ nn: 'text' })
+    })
+    expect(update).not.toHaveProperty('root')
+    expect(update).not.toHaveProperty('root.cn[0].cn[1].cn')
+    expect(update).not.toHaveProperty('root.cn[0].cn[1].cn[0]')
+    expect(update).not.toHaveProperty('root.cn[0].cn[1].cn[1]')
+    expect(textValues(ctx.data.root)).toEqual(['a', 'b', 'c'])
+  })
+
+  it('removes For items by updating the parent child array path', async () => {
+    createSolidApp(() => null, {})
+
+    function PageComponent() {
+      const [items, setItems] = createSignal(['a', 'b', 'c'])
+      const root = createElement('view')
+      const button = createElement('button')
+      const list = createElement('view')
+
+      setProp(button, 'onTap', () => setItems(items().filter(item => item !== 'b')))
+      insert(button, 'remove')
+      insert(list, createComponent(For, {
+        get each() {
+          return items()
+        },
+        children(item: string) {
+          const text = createElement('text')
+          insert(text, item)
+          return text
+        }
+      }))
+      insert(root, [button, list])
+      return root
+    }
+
+    const page = createPageConfig(PageComponent, 'pages/for-remove/index', { root: { cn: [] } }, {})
+    const ctx = miniCtx()
+
+    page.onLoad.call(ctx, {})
+    await flush()
+    expect(textValues(ctx.data.root)).toEqual(['a', 'b', 'c'])
+    ctx.setData.mockClear()
+
+    tap(findNode(ctx.data.root, 'button'))
+    await flush()
+
+    const update = ctx.setData.mock.calls.at(-1)?.[0]
+    expect(update).toEqual({
+      'root.cn[0].cn[1].cn': [
+        expect.objectContaining({ nn: 'text' }),
+        expect.objectContaining({ nn: 'text' })
+      ]
+    })
+    expect(update).not.toHaveProperty('root')
+    expect(update).not.toHaveProperty('root.cn[0].cn[1].cn[0]')
+    expect(update).not.toHaveProperty('root.cn[0].cn[1].cn[2]')
+    expect(textValues(ctx.data.root)).toEqual(['a', 'c'])
+  })
+
+  it('updates element attributes through exact mini data paths', async () => {
+    createSolidApp(() => null, {})
+
+    function PageComponent() {
+      const view = createElement('view')
+      insert(view, 'attrs')
+      return view
+    }
+
+    const page = createPageConfig(PageComponent, 'pages/attrs/index', { root: { cn: [] } }, {})
+    const ctx = miniCtx()
+
+    page.onLoad.call(ctx, {})
+    await flush()
+    ctx.setData.mockClear()
+
+    const root = document.getElementById(ctx.$taroPath)
+    const view = root?.childNodes[0] as any
+    setProp(view, 'class', 'active')
+    setProp(view, 'style', { color: 'red' })
+    setProp(view, 'dataset', { itemId: 1 })
+    await flush()
+
+    const update = ctx.setData.mock.calls.at(-1)?.[0]
+    expect(update).toEqual({
+      'root.cn[0].cl': 'active',
+      'root.cn[0].st': 'color:red',
+      'root.cn[0].dataset': { itemId: 1 }
+    })
+    expect(ctx.data.root.cn[0]).toMatchObject({
+      cl: 'active',
+      st: 'color:red',
+      dataset: { itemId: 1 }
+    })
+  })
+
+  it('updates text node content through its value path', async () => {
+    createSolidApp(() => null, {})
+
+    function PageComponent() {
+      const view = createElement('view')
+      insert(view, 'before')
+      return view
+    }
+
+    const page = createPageConfig(PageComponent, 'pages/text-path/index', { root: { cn: [] } }, {})
+    const ctx = miniCtx()
+
+    page.onLoad.call(ctx, {})
+    await flush()
+    ctx.setData.mockClear()
+
+    const root = document.getElementById(ctx.$taroPath)
+    const text = root?.childNodes[0]?.childNodes[0]
+    if (text) text.textContent = 'after'
+    await flush()
+
+    const update = ctx.setData.mock.calls.at(-1)?.[0]
+    expect(update).toEqual({ 'root.cn[0].cn[0].v': 'after' })
+    expect(ctx.data.root.cn[0].cn[0].v).toBe('after')
+  })
+
+  it('toggles root Show content through a slot path instead of root children', async () => {
+    createSolidApp(() => null, {})
+
+    let setVisible: (value: boolean) => void = () => {}
+    function PageComponent() {
+      const [visible, set] = createSignal(false)
+      setVisible = set
+      return createComponent(Show, {
+        get when() {
+          return visible()
+        },
+        get children() {
+          const text = createElement('text')
+          insert(text, 'shown')
+          return text
+        }
+      })
+    }
+
+    const page = createPageConfig(PageComponent, 'pages/show/index', { root: { cn: [] } }, {})
+    const ctx = miniCtx()
+
+    page.onLoad.call(ctx, {})
+    await flush()
+    expect(ctx.data.root.cn[0]).toMatchObject({ nn: '#text', v: '' })
+    ctx.setData.mockClear()
+
+    setVisible(true)
+    await flush()
+    let update = ctx.setData.mock.calls.at(-1)?.[0]
+    expect(update).toEqual({
+      'root.cn[0]': expect.objectContaining({ nn: 'text' })
+    })
+    expect(update).not.toHaveProperty('root')
+    expect(update).not.toHaveProperty('root.cn')
+    expect(collectText(ctx.data.root).join('')).toBe('shown')
+
+    ctx.setData.mockClear()
+    setVisible(false)
+    await flush()
+    update = ctx.setData.mock.calls.at(-1)?.[0]
+    expect(update).toEqual({
+      'root.cn[0]': expect.objectContaining({ nn: '#text', v: '' })
+    })
+    expect(update).not.toHaveProperty('root')
+    expect(update).not.toHaveProperty('root.cn')
+    expect(collectText(ctx.data.root).join('')).toBe('')
   })
 
   it('stops writing page data after unload disposes the page root', async () => {
@@ -300,7 +519,7 @@ function miniCtx(extra: Record<string, unknown> = {}) {
   return {
     data: {} as Record<string, unknown>,
     setData: vi.fn(function (this: any, data: Record<string, unknown>, cb?: () => void) {
-      this.data = { ...this.data, ...data }
+      applySetData(this.data, data)
       cb?.()
     }),
     ...extra
@@ -309,4 +528,32 @@ function miniCtx(extra: Record<string, unknown> = {}) {
 
 function flush() {
   return new Promise(resolve => setTimeout(resolve, 0))
+}
+
+function applySetData(target: Record<string, unknown>, data: Record<string, unknown>) {
+  for (const [path, value] of Object.entries(data)) {
+    const tokens = parseDataPath(path)
+    if (tokens.length <= 1) {
+      target[path] = value
+      continue
+    }
+
+    let current: any = target
+    for (let index = 0; index < tokens.length - 1; index += 1) {
+      const token = tokens[index]
+      const nextToken = tokens[index + 1]
+      current[token] ??= typeof nextToken === 'number' ? [] : {}
+      current = current[token]
+    }
+    current[tokens[tokens.length - 1]] = value
+  }
+}
+
+function parseDataPath(path: string) {
+  const tokens: Array<string | number> = []
+  path.replace(/([^[.\]]+)|\[(\d+)\]/g, (_match, key: string | undefined, index: string | undefined) => {
+    tokens.push(index == null ? key! : Number(index))
+    return ''
+  })
+  return tokens
 }

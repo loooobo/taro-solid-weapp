@@ -6,7 +6,10 @@ export const jsxs = jsx
 export const Fragment = (props: { children?: unknown }) => props.children
 
 export namespace JSX {
-  export type Element = import('@taro-solid-weapp/runtime').TaroNode | string | number | boolean | null | undefined
+  export type Element = any
+  export interface ElementChildrenAttribute {
+    children: {}
+  }
   export interface IntrinsicElements {
     [name: string]: any
   }

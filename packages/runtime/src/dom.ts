@@ -61,7 +61,8 @@ export class TaroNode {
     if (index >= 0) this.childNodes.splice(index, 0, node)
     else this.childNodes.push(node)
     node.parentNode = this as unknown as TaroElement
-    this.markDirty()
+    if (index >= 0) this.markChildrenDirty()
+    else this.markChildDirty(this.childNodes.length - 1, node)
     return node
   }
 
@@ -70,9 +71,20 @@ export class TaroNode {
     if (index >= 0) {
       this.childNodes.splice(index, 1)
       node.parentNode = null
-      this.markDirty()
+      this.markChildrenDirty()
     }
     return node
+  }
+
+  replaceChild<T extends TaroNode>(node: T, oldNode: TaroNode): TaroNode {
+    const index = this.childNodes.indexOf(oldNode)
+    if (index < 0) return oldNode
+    if (node.parentNode) node.parentNode.removeChild(node)
+    this.childNodes[index] = node
+    oldNode.parentNode = null
+    node.parentNode = this as unknown as TaroElement
+    this.markChildDirty(index, node)
+    return oldNode
   }
 
   replaceChildren(...nodes: TaroNode[]) {
@@ -88,19 +100,29 @@ export class TaroNode {
     this.replaceChildren(this.ownerDocument.createTextNode(value))
   }
 
-  protected markDirty() {
-    let node: TaroNode | null = this
-    let root: TaroRootElement | null = null
-    if (node instanceof TaroRootElement) root = node
-    while (node.parentNode) node = node.parentNode
-    let current: TaroNode | null = this
-    while (current) {
-      // Prefer the nearest page root with a mini-program ctx; the app root has
-      // no setData target and should not swallow nested page updates.
-      if (current instanceof TaroRootElement && current.ctx) root = current
-      current = current.parentNode
+  protected markChildrenDirty() {
+    this.markFieldDirty('cn', this.childNodes.map(child => child.toJSON()))
+  }
+
+  protected markChildDirty(index: number, child: TaroNode) {
+    const root = findUpdateRoot(this)
+    if (!root) return
+    const path = getNodeDataPath(root, this)
+    if (!path) return
+    const childrenPath = `${path}.cn`
+    if (root.hasPatch(childrenPath)) {
+      root.queuePatch(childrenPath, this.childNodes.map(item => item.toJSON()))
+      return
     }
-    root?.performUpdate()
+    root.queuePatch(`${childrenPath}[${index}]`, child.toJSON())
+  }
+
+  protected markFieldDirty(field: string, value: unknown) {
+    const root = findUpdateRoot(this)
+    if (!root) return
+    const path = getNodeDataPath(root, this)
+    if (!path) return
+    root.queuePatch(`${path}.${field}`, value)
   }
 
   toJSON(): MiniDataNode {
@@ -125,7 +147,7 @@ export class TaroText extends TaroNode {
 
   override set textContent(value: string) {
     this.nodeValue = value
-    this.markDirty()
+    this.markFieldDirty('v', this.nodeValue)
   }
 
   override toJSON(): MiniDataNode {
@@ -182,7 +204,7 @@ export class TaroElement extends TaroNode {
     this.attributes[name] = value
     if (name === 'id' && typeof value === 'string') this.ownerDocument.indexId(value, this)
     if (name.startsWith('data-')) this.dataset[toDatasetKey(name.slice(5))] = value
-    this.markDirty()
+    this.markAttributeDirty(name)
   }
 
   getAttribute(name: string) {
@@ -194,12 +216,20 @@ export class TaroElement extends TaroNode {
     if (name === 'style') {
       this.style = {}
       this.styleText = ''
+      delete this.attributes.style
+      this.markFieldDirty('st', undefined)
+      return
     }
-    if (name === 'dataset') this.dataset = {}
+    if (name === 'dataset') {
+      this.dataset = {}
+      delete this.attributes.dataset
+      this.markFieldDirty('dataset', undefined)
+      return
+    }
     name = normalizeAttributeName(name)
     if (name.startsWith('data-')) delete this.dataset[toDatasetKey(name.slice(5))]
     delete this.attributes[name]
-    this.markDirty()
+    this.markRemovedAttributeDirty(name)
   }
 
   setStyle(value: unknown) {
@@ -216,7 +246,7 @@ export class TaroElement extends TaroNode {
       this.style = {}
       this.styleText = ''
     }
-    this.markDirty()
+    this.markFieldDirty('st', this.serializedStyle())
   }
 
   setDataset(value: unknown) {
@@ -226,7 +256,7 @@ export class TaroElement extends TaroNode {
         if (datasetValue != null) this.dataset[toDatasetKey(key)] = datasetValue
       }
     }
-    this.markDirty()
+    this.markFieldDirty('dataset', this.serializedDataset())
   }
 
   addEventListener(type: string, listener: EventListener) {
@@ -273,15 +303,71 @@ export class TaroElement extends TaroNode {
 
     return data
   }
+
+  private markAttributeDirty(name: string) {
+    if (name === 'id') {
+      this.markFieldDirty('uid', this.id || this.sid)
+      return
+    }
+    if (name === 'class' || name === 'className') {
+      this.markFieldDirty('cl', this.className || undefined)
+      return
+    }
+    if (name.startsWith('data-')) {
+      this.markFieldDirty('dataset', this.serializedDataset())
+      return
+    }
+    this.markFieldDirty(name, this.attributes[name])
+  }
+
+  private markRemovedAttributeDirty(name: string) {
+    if (name === 'id') {
+      this.markFieldDirty('uid', this.sid)
+      return
+    }
+    if (name === 'class' || name === 'className') {
+      this.markFieldDirty('cl', undefined)
+      return
+    }
+    if (name.startsWith('data-')) {
+      this.markFieldDirty('dataset', this.serializedDataset())
+      return
+    }
+    this.markFieldDirty(name, undefined)
+  }
+
+  private serializedStyle() {
+    return this.styleText || stringifyStyle(this.style) || undefined
+  }
+
+  private serializedDataset() {
+    return Object.keys(this.dataset).length ? { ...this.dataset } : undefined
+  }
 }
 
 export class TaroRootElement extends TaroElement {
   ctx: { setData?: (data: Record<string, unknown>, cb?: () => void) => void } | null = null
   private pending = false
+  private readonly pendingPatches = new Map<string, unknown>()
+  private readonly pendingCallbacks: Array<() => void> = []
 
   constructor(ownerDocument: TaroDocument, id: string) {
     super(ownerDocument, 'root')
     this.id = id
+  }
+
+  queuePatch(path: string, value: unknown) {
+    for (const existing of [...this.pendingPatches.keys()]) {
+      if (existing === path) continue
+      if (isAncestorPath(existing, path)) return
+      if (isAncestorPath(path, existing)) this.pendingPatches.delete(existing)
+    }
+    this.pendingPatches.set(path, value)
+    this.performUpdate()
+  }
+
+  hasPatch(path: string) {
+    return this.pendingPatches.has(path)
   }
 
   performUpdate(force = false, cb?: () => void) {
@@ -290,9 +376,29 @@ export class TaroRootElement extends TaroElement {
       return
     }
 
+    if (cb) this.pendingCallbacks.push(cb)
+
     const commit = () => {
       this.pending = false
-      this.ctx?.setData?.({ root: this.toJSON() }, cb)
+      const callbacks = this.pendingCallbacks.splice(0)
+      const done = () => {
+        for (const callback of callbacks) callback()
+      }
+
+      if (force) {
+        this.pendingPatches.clear()
+        this.ctx?.setData?.({ root: this.toJSON() }, done)
+        return
+      }
+
+      if (!this.pendingPatches.size) {
+        done()
+        return
+      }
+
+      const data = Object.fromEntries(this.pendingPatches)
+      this.pendingPatches.clear()
+      this.ctx?.setData?.(data, done)
     }
 
     if (force) {
@@ -305,6 +411,39 @@ export class TaroRootElement extends TaroElement {
       queueMicrotask(commit)
     }
   }
+}
+
+function findUpdateRoot(node: TaroNode) {
+  let current: TaroNode | null = node
+  while (current) {
+    // Prefer the nearest page root with a mini-program ctx; the app root has
+    // no setData target and should not swallow nested page updates.
+    if (current instanceof TaroRootElement && current.ctx?.setData) return current
+    current = current.parentNode
+  }
+  return null
+}
+
+function getNodeDataPath(root: TaroRootElement, node: TaroNode) {
+  if (node === root) return 'root'
+  const segments: string[] = []
+  let current: TaroNode | null = node
+
+  while (current && current !== root) {
+    const parent: TaroElement | null = current.parentNode
+    if (!parent) return null
+    const index = parent.childNodes.indexOf(current)
+    if (index < 0) return null
+    segments.unshift(`cn[${index}]`)
+    current = parent
+  }
+
+  if (current !== root) return null
+  return `root.${segments.join('.')}`
+}
+
+function isAncestorPath(parent: string, child: string) {
+  return child.startsWith(`${parent}.`) || child.startsWith(`${parent}[`)
 }
 
 export class TaroDocument {

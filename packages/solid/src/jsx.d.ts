@@ -1,5 +1,8 @@
 declare namespace JSX {
-  type Element = import('@taro-solid-weapp/runtime').TaroNode
+  type Element = any
+  interface ElementChildrenAttribute {
+    children: {}
+  }
   interface IntrinsicElements {
     [name: string]: any
   }

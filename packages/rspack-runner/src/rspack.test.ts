@@ -64,6 +64,9 @@ describe('Rspack mini chunks', () => {
     expect(appJs).not.toContain('node_modules/solid-js/dist/solid.js"(')
     expect(pageJs).not.toContain('node_modules/solid-js/dist/solid.js"(')
     expect(commonJs).toContain('node_modules/solid-js/dist/solid.js"(')
+    expect(pageJs).toContain('node_modules/solid-js/store/dist/store.js"(')
+    expect(pageJs).not.toContain('node_modules/solid-js/store/dist/dev.js"(')
+    expect(pageJs).not.toContain('DEV.registerGraph')
     expect(commonJs).toContain('packages/runtime/dist/dom.js"(')
 
     const appConfigs: any[] = []
@@ -84,16 +87,17 @@ describe('Rspack mini chunks', () => {
     expect(appConfigs).toHaveLength(1)
     expect(pageConfigs).toHaveLength(1)
 
-    let latestRoot: any
     const pageCtx = {
+      data: {} as Record<string, unknown>,
       setData: vi.fn((data: Record<string, unknown>, cb?: () => void) => {
-        latestRoot = data.root
+        applySetData(pageCtx.data, data)
         cb?.()
       })
     }
 
     pageConfigs[0].onLoad.call(pageCtx, {})
     await flush()
+    let latestRoot: any = pageCtx.data.root
     expect(collectText(latestRoot).join('')).toContain('Hello Solid WeApp')
     expect(collectText(latestRoot).join('')).toContain('count: 0')
     expect(collectText(latestRoot)).toEqual(expect.arrayContaining(['signal', 'event', 'ref']))
@@ -116,7 +120,9 @@ describe('Rspack mini chunks', () => {
     })
     await flush()
 
+    latestRoot = pageCtx.data.root
     expect(collectText(latestRoot).join('')).toContain('count: 1')
+    expect(collectText(latestRoot).join('')).toContain('mutable')
   })
 
   it('builds multiple pages with shared mini chunks and isolated page data', async () => {
@@ -236,14 +242,17 @@ async function createTempProject() {
   await fs.writeFile(
     path.join(cwd, 'src/pages/index/index.tsx'),
     `import { createSignal } from 'solid-js'
+import { createMutable } from 'solid-js/store'
 import type { TaroElement } from '@taro-solid-weapp/runtime'
 
 export default function Index() {
   const [count, setCount] = createSignal(0)
+  const state = createMutable({ items: ['signal', 'event', 'ref'] })
   let boxRef: TaroElement | undefined
 
   const touchRef = () => {
     boxRef?.setAttribute('data-ref-ready', 'yes')
+    state.items.push('mutable')
     setCount(count() + 1)
   }
 
@@ -252,7 +261,7 @@ export default function Index() {
       <text>Hello Solid WeApp</text>
       <button onTap={touchRef}>count: {count()}</button>
       <view>
-        {['signal', 'event', 'ref'].map((item) => <text>{item}</text>)}
+        {state.items.map((item) => <text>{item}</text>)}
       </view>
     </view>
   )
@@ -328,10 +337,38 @@ function miniPageCtx() {
   return {
     data: {} as Record<string, unknown>,
     setData: vi.fn(function (this: any, data: Record<string, unknown>, cb?: () => void) {
-      this.data = { ...this.data, ...data }
+      applySetData(this.data, data)
       cb?.()
     })
   } as any
+}
+
+function applySetData(target: Record<string, unknown>, data: Record<string, unknown>) {
+  for (const [path, value] of Object.entries(data)) {
+    const tokens = parseDataPath(path)
+    if (tokens.length <= 1) {
+      target[path] = value
+      continue
+    }
+
+    let current: any = target
+    for (let index = 0; index < tokens.length - 1; index += 1) {
+      const token = tokens[index]
+      const nextToken = tokens[index + 1]
+      current[token] ??= typeof nextToken === 'number' ? [] : {}
+      current = current[token]
+    }
+    current[tokens[tokens.length - 1]] = value
+  }
+}
+
+function parseDataPath(path: string) {
+  const tokens: Array<string | number> = []
+  path.replace(/([^[.\]]+)|\[(\d+)\]/g, (_match, key: string | undefined, index: string | undefined) => {
+    tokens.push(index == null ? key! : Number(index))
+    return ''
+  })
+  return tokens
 }
 
 async function expectDistFiles(dist: string, files: string[]) {
