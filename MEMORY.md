@@ -88,6 +88,9 @@ npm run build:example
   - page `onLoad`
   - signal 更新触发 root `setData`
   - tap 事件触发 signal 更新。
+  - Solid 函数组件可在 page 内渲染，props 可携带 signal 派生值并随事件更新。
+  - signal 驱动的列表 append/remove/reorder 后，最终 mini data 文本顺序正确。
+  - page `onUnload` 后会清理实例和 page root，旧节点事件不再写旧页面 `setData`。
 - Rspack runner 构建集成：
   - 断言 `app.js/app.json/runtime.js/common.js/base.wxml/utils.wxs` 与页面 `.js/.json/.wxml` 均存在。
   - 断言 page `.json` 合并页面配置，page `.wxml` 正确引用相对路径 `base.wxml`。
@@ -143,8 +146,8 @@ examples/basic/dist/pages/index/index.js
   - 已覆盖公共 chunk、app/page JS require 路径、mock 执行、app/page JSON/WXML、`base.wxml`、`utils.wxs`。
   - 后续继续补 app/page runner 的边界场景，不做 native/custom component 产物断言。
 - 运行时集成测试继续补：
-  - 列表增删重排
-  - page lifecycle / unload 清理的更多边界。
+  - 更多 page lifecycle / unload 清理边界。
+  - `ref`、事件和动态 children 组合场景。
 
 优先级 P2：
 

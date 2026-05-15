@@ -1,8 +1,8 @@
 import { createSignal } from 'solid-js/dist/solid.js'
 import { describe, expect, it, vi } from 'vitest'
-import { createComponentConfig, createEvent, createPageConfig, eventHandler, getPageInstance } from '@taro-solid-weapp/runtime'
+import { createComponentConfig, createEvent, createPageConfig, document, eventHandler, getPageInstance } from '@taro-solid-weapp/runtime'
 import { createSolidApp } from './runtime.js'
-import { createElement, insert, setProp } from './reconciler.js'
+import { createComponent, createElement, insert, setProp } from './reconciler.js'
 
 describe('Solid app and page bridge', () => {
   it('mounts a page, updates signal text and handles mini events', async () => {
@@ -141,6 +141,123 @@ describe('Solid app and page bridge', () => {
     component.detached.call(ctx)
     expect(unmount).toHaveBeenCalledWith(ctx.$taroPath)
   })
+
+  it('renders a Solid component with signal props inside a page', async () => {
+    createSolidApp(() => null, {})
+
+    function Card(props: { label: () => string; onTap: () => void }) {
+      const button = createElement('button')
+      setProp(button, 'onTap', props.onTap)
+      insert(button, props.label)
+      return button
+    }
+
+    function PageComponent() {
+      const [count, setCount] = createSignal(0)
+      return createComponent(Card, {
+        label: () => `solid card:${count()}`,
+        onTap: () => setCount(count() + 1)
+      })
+    }
+
+    const page = createPageConfig(PageComponent, 'pages/solid-component/index', { root: { cn: [] } }, {})
+    const ctx = miniCtx()
+
+    page.onLoad.call(ctx, {})
+    await flush()
+
+    let button = findNode(ctx.data.root, 'button')
+    expect(collectText(button).join('')).toBe('solid card:0')
+
+    tap(button)
+    await flush()
+
+    button = findNode(ctx.data.root, 'button')
+    expect(collectText(button).join('')).toBe('solid card:1')
+  })
+
+  it('updates dynamic list text after append, remove and reorder', async () => {
+    createSolidApp(() => null, {})
+
+    function PageComponent() {
+      const [items, setItems] = createSignal(['a', 'b', 'c'])
+      let step = 0
+      const root = createElement('view')
+      const button = createElement('button')
+      const list = createElement('view')
+
+      setProp(button, 'onTap', () => {
+        if (step === 0) setItems([...items(), 'd'])
+        else if (step === 1) setItems(items().filter(item => item !== 'b'))
+        else setItems(['c', 'a', 'd'])
+        step += 1
+      })
+
+      insert(button, 'next')
+      insert(list, () => items().map(item => {
+        const text = createElement('text')
+        insert(text, item)
+        return text
+      }))
+      insert(root, [button, list])
+      return root
+    }
+
+    const page = createPageConfig(PageComponent, 'pages/list/index', { root: { cn: [] } }, {})
+    const ctx = miniCtx()
+
+    page.onLoad.call(ctx, {})
+    await flush()
+
+    expect(textValues(ctx.data.root)).toEqual(['a', 'b', 'c'])
+
+    const button = findNode(ctx.data.root, 'button')
+    tap(button)
+    await flush()
+    expect(textValues(ctx.data.root)).toEqual(['a', 'b', 'c', 'd'])
+
+    tap(button)
+    await flush()
+    expect(textValues(ctx.data.root)).toEqual(['a', 'c', 'd'])
+
+    tap(button)
+    await flush()
+    expect(textValues(ctx.data.root)).toEqual(['c', 'a', 'd'])
+  })
+
+  it('stops writing page data after unload disposes the page root', async () => {
+    createSolidApp(() => null, {})
+
+    function PageComponent() {
+      const [count, setCount] = createSignal(0)
+      const button = createElement('button')
+      setProp(button, 'onTap', () => setCount(count() + 1))
+      insert(button, () => `count:${count()}`)
+      return button
+    }
+
+    const page = createPageConfig(PageComponent, 'pages/dispose/index', { root: { cn: [] } }, {})
+    const ctx = miniCtx()
+
+    page.onLoad.call(ctx, {})
+    await flush()
+
+    const path = ctx.$taroPath
+    const root = document.getElementById(path)
+    const button = findNode(ctx.data.root, 'button')
+    const callsAfterLoad = ctx.setData.mock.calls.length
+
+    expect(root?.parentNode).toBeTruthy()
+    page.onUnload.call(ctx)
+
+    expect(getPageInstance(path)).toBeUndefined()
+    expect(root?.parentNode).toBeNull()
+
+    tap(button)
+    await flush()
+
+    expect(ctx.setData).toHaveBeenCalledTimes(callsAfterLoad)
+  })
 })
 
 function findNode(root: any, name: string): any {
@@ -157,6 +274,26 @@ function collectText(root: any): string[] {
   if (!root) return []
   const own = root.nn === '#text' ? [String(root.v)] : []
   return own.concat(...(root.cn ?? []).map(collectText))
+}
+
+function findNodes(root: any, name: string): any[] {
+  if (!root) return []
+  const own = root.nn === name ? [root] : []
+  return own.concat(...(root.cn ?? []).map((child: any) => findNodes(child, name)))
+}
+
+function textValues(root: any) {
+  return findNodes(root, 'text')
+    .map(node => collectText(node).join(''))
+    .filter(value => value !== 'next')
+}
+
+function tap(node: any) {
+  eventHandler({
+    type: 'tap',
+    currentTarget: { dataset: { sid: node?.sid } },
+    target: { dataset: { sid: node?.sid } }
+  })
 }
 
 function miniCtx(extra: Record<string, unknown> = {}) {
