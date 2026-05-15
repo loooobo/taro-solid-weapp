@@ -99,6 +99,7 @@ npm run build:example
   - 断言 `runtime.js` 不再包含 `require("./" + __webpack_require__.u(chunkId))` 动态 require。
   - 断言 `solid-js` 与 runtime 模块进入 `common.js`，不再同时内联到 app/page。
   - mock 执行生成的公共 chunk + app/page 入口后，tap 事件可更新到 `count: 1`。
+  - 多页面构建已覆盖：两个 page entry、各自 `.json/.wxml/.js`、页面配置合并、`app.json.pages` 顺序、公共 chunk 静态 preload、两个 Page mock onLoad 后 root data 相互独立。
 - 页面/组件运行时集成：
   - page `onLoad/onReady/onShow/onHide/onUnload` 顺序与卸载清理已覆盖。
   - `createComponentConfig` 最小 attached/detached 已覆盖：attached 可挂载 Solid 组件并 setData，detached 调用同一 `$taroPath` unmount。
@@ -143,8 +144,8 @@ examples/basic/dist/pages/index/index.js
   - `commonChunks` 已有基础写入，后续需要接入更完整的使用方。
   - `getScriptPath/getTemplatePath/getConfigPath`
 - 构建集成测试断言 dist 文件：
-  - 已覆盖公共 chunk、app/page JS require 路径、mock 执行、app/page JSON/WXML、`base.wxml`、`utils.wxs`。
-  - 后续继续补 app/page runner 的边界场景，不做 native/custom component 产物断言。
+  - 已覆盖单页/多页公共 chunk、app/page JS require 路径、mock 执行、app/page JSON/WXML、`base.wxml`、`utils.wxs`。
+  - 后续继续补 app/page runner 的错误提示、配置格式和 watch 边界，不做 native/custom component 产物断言。
 - 运行时集成测试继续补：
   - 更多 page lifecycle / unload 清理边界。
   - `ref`、事件和动态 children 组合场景。

@@ -118,6 +118,99 @@ describe('Rspack mini chunks', () => {
 
     expect(collectText(latestRoot).join('')).toContain('count: 1')
   })
+
+  it('builds multiple pages with shared mini chunks and isolated page data', async () => {
+    resetRuntimeGlobals()
+    const cwd = await createMultiPageProject()
+    const ctx = await build({ cwd })
+    const dist = path.join(cwd, 'dist')
+
+    await expectDistFiles(dist, [
+      'app.js',
+      'app.json',
+      'runtime.js',
+      'common.js',
+      'base.wxml',
+      'utils.wxs',
+      'pages/index/index.js',
+      'pages/index/index.json',
+      'pages/index/index.wxml',
+      'pages/detail/detail.js',
+      'pages/detail/detail.json',
+      'pages/detail/detail.wxml'
+    ])
+    expect(ctx.commonChunks).toEqual(['runtime', 'common'])
+
+    const rootJsFiles = (await fs.readdir(dist)).filter(file => file.endsWith('.js')).sort()
+    expect(rootJsFiles).toEqual(['app.js', 'common.js', 'runtime.js'])
+
+    const appJs = await fs.readFile(path.join(dist, 'app.js'), 'utf8')
+    const appJson = JSON.parse(await fs.readFile(path.join(dist, 'app.json'), 'utf8'))
+    const indexJs = await fs.readFile(path.join(dist, 'pages/index/index.js'), 'utf8')
+    const detailJs = await fs.readFile(path.join(dist, 'pages/detail/detail.js'), 'utf8')
+    const indexJson = JSON.parse(await fs.readFile(path.join(dist, 'pages/index/index.json'), 'utf8'))
+    const detailJson = JSON.parse(await fs.readFile(path.join(dist, 'pages/detail/detail.json'), 'utf8'))
+    const indexWxml = await fs.readFile(path.join(dist, 'pages/index/index.wxml'), 'utf8')
+    const detailWxml = await fs.readFile(path.join(dist, 'pages/detail/detail.wxml'), 'utf8')
+    const runtimeJs = await fs.readFile(path.join(dist, 'runtime.js'), 'utf8')
+    const commonJs = await fs.readFile(path.join(dist, 'common.js'), 'utf8')
+
+    expect(appJson.pages).toEqual(['pages/index/index', 'pages/detail/detail'])
+    expect(indexJson).toMatchObject({
+      usingComponents: {},
+      navigationBarTitleText: 'Index Page'
+    })
+    expect(detailJson).toMatchObject({
+      usingComponents: {},
+      navigationBarTitleText: 'Detail Page',
+      enableShareAppMessage: true
+    })
+    expect(indexWxml).toContain('<import src="../../base.wxml"/>')
+    expect(detailWxml).toContain('<import src="../../base.wxml"/>')
+    expect(appJs).toContain('require("./runtime.js")')
+    expect(appJs).toContain('__webpack_require__.C(require("./common.js"));')
+    expect(indexJs).toContain('require("../../runtime.js")')
+    expect(indexJs).toContain('__webpack_require__.C(require("../../common.js"));')
+    expect(detailJs).toContain('require("../../runtime.js")')
+    expect(detailJs).toContain('__webpack_require__.C(require("../../common.js"));')
+    expect(runtimeJs).toContain('require("./common.js")')
+    expect(runtimeJs).not.toContain('require("./" + __webpack_require__.u(chunkId))')
+    expect(indexJs).not.toContain('node_modules/solid-js/dist/solid.js"(')
+    expect(detailJs).not.toContain('node_modules/solid-js/dist/solid.js"(')
+    expect(commonJs).toContain('node_modules/solid-js/dist/solid.js"(')
+    expect(commonJs).toContain('packages/runtime/dist/dom.js"(')
+
+    const appConfigs: any[] = []
+    const pageConfigs: any[] = []
+    vi.stubGlobal('wx', globalThis)
+    vi.stubGlobal('App', (config: any) => {
+      appConfigs.push(config)
+      return config
+    })
+    vi.stubGlobal('Page', (config: any) => {
+      pageConfigs.push(config)
+      return config
+    })
+
+    require(path.join(dist, 'app.js'))
+    require(path.join(dist, 'pages/index/index.js'))
+    require(path.join(dist, 'pages/detail/detail.js'))
+
+    expect(appConfigs).toHaveLength(1)
+    expect(pageConfigs).toHaveLength(2)
+
+    const indexCtx = miniPageCtx()
+    const detailCtx = miniPageCtx()
+
+    pageConfigs[0].onLoad.call(indexCtx, {})
+    pageConfigs[1].onLoad.call(detailCtx, {})
+    await flush()
+
+    expect(collectText(indexCtx.data.root).join('')).toContain('Index page ready')
+    expect(collectText(detailCtx.data.root).join('')).toContain('Detail page ready')
+    expect(collectText(indexCtx.data.root).join('')).not.toContain('Detail page ready')
+    expect(collectText(detailCtx.data.root).join('')).not.toContain('Index page ready')
+  })
 })
 
 async function createTempProject() {
@@ -175,6 +268,70 @@ export default function Index() {
   )
 
   return cwd
+}
+
+async function createMultiPageProject() {
+  const cwd = await fs.mkdtemp(path.join(repoRoot, '.tmp-rspack-test-'))
+  tempRoots.push(cwd)
+
+  await fs.mkdir(path.join(cwd, 'src/pages/index'), { recursive: true })
+  await fs.mkdir(path.join(cwd, 'src/pages/detail'), { recursive: true })
+  await fs.writeFile(path.join(cwd, 'package.json'), '{"type":"commonjs"}\n')
+  await fs.writeFile(
+    path.join(cwd, 'src/app.config.js'),
+    `module.exports = {
+  pages: ['pages/index/index', 'pages/detail/detail']
+}
+`
+  )
+  await fs.writeFile(
+    path.join(cwd, 'src/app.tsx'),
+    `export default function App() {
+  return null
+}
+`
+  )
+  await fs.writeFile(
+    path.join(cwd, 'src/pages/index/index.tsx'),
+    `export default function Index() {
+  return <view><text>Index page ready</text></view>
+}
+`
+  )
+  await fs.writeFile(
+    path.join(cwd, 'src/pages/index/index.config.js'),
+    `module.exports = {
+  navigationBarTitleText: 'Index Page'
+}
+`
+  )
+  await fs.writeFile(
+    path.join(cwd, 'src/pages/detail/detail.tsx'),
+    `export default function Detail() {
+  return <view><text>Detail page ready</text></view>
+}
+`
+  )
+  await fs.writeFile(
+    path.join(cwd, 'src/pages/detail/detail.config.js'),
+    `module.exports = {
+  navigationBarTitleText: 'Detail Page',
+  enableShareAppMessage: true
+}
+`
+  )
+
+  return cwd
+}
+
+function miniPageCtx() {
+  return {
+    data: {} as Record<string, unknown>,
+    setData: vi.fn(function (this: any, data: Record<string, unknown>, cb?: () => void) {
+      this.data = { ...this.data, ...data }
+      cb?.()
+    })
+  } as any
 }
 
 async function expectDistFiles(dist: string, files: string[]) {
