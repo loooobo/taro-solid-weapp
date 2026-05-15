@@ -4,9 +4,9 @@
 
 ## 当前目标
 
-构建一个独立仓库的 Solid + 微信小程序 + Rspack 精简版，不接入现有 `taro build/create-app`。第一阶段只交付基础 DOM/BOM、事件、属性、ref、Solid universal JSX、mini app/page/component 装配和 WeApp WXML/JSON/WXS 产物。
+构建一个独立仓库的 Solid + 微信小程序 + Rspack 精简版，不接入现有 `taro build/create-app`。第一阶段只交付基础 DOM/BOM、事件、属性、ref、Solid universal JSX、mini app/page 装配和 WeApp WXML/JSON/WXS 产物。
 
-明确不做：CSS pipeline、分包、HMR、多平台、多框架、Portal、插件生态、现有 Taro CLI/create-app adapter。
+明确不做：native/custom component、CSS pipeline、分包、HMR、多平台、多框架、Portal、插件生态、现有 Taro CLI/create-app adapter。
 
 ## 当前进度
 
@@ -134,21 +134,17 @@ examples/basic/dist/pages/index/index.js
 
 优先级 P1：
 
-- 接入 component loader 到 runner 的 native/custom component 收集链路。
-- 输出 `custom-wrapper`，仅在实际使用时生成。
 - 建立更接近 Taro 的 compiler context：
   - `fileType`
   - `filesConfig`
-  - `nativeComponents`
   - `commonChunks` 已有基础写入，后续需要接入更完整的使用方。
   - `getScriptPath/getTemplatePath/getConfigPath`
 - 构建集成测试断言 dist 文件：
   - 已覆盖公共 chunk、app/page JS require 路径、mock 执行、app/page JSON/WXML、`base.wxml`、`utils.wxs`。
-  - 仍需补 `custom-wrapper` 条件输出（本轮明确暂不做）。
+  - 后续继续补 app/page runner 的边界场景，不做 native/custom component 产物断言。
 - 运行时集成测试继续补：
-  - 嵌套组件更新
   - 列表增删重排
-  - 更完整的 `createComponentConfig` properties/observers/relations（本轮不做）。
+  - page lifecycle / unload 清理的更多边界。
 
 优先级 P2：
 
@@ -156,7 +152,6 @@ examples/basic/dist/pages/index/index.js
   - `eventSource`
   - `Current` router 细节
   - page/component instance merge
-  - custom wrapper cache
   - non-recursive template 辅助组件
 - 支持 JS/TS 配置更多格式和错误提示。
 - watch 模式下补 asset 增量重发与日志。
@@ -167,6 +162,11 @@ examples/basic/dist/pages/index/index.js
 暂不做但要保留边界：
 
 - CSS pipeline
+- native/custom component：
+  - component loader 到 runner 的收集链路
+  - 页面/组件 `usingComponents` 构建输出
+  - `custom-wrapper` 条件输出与 cache
+  - 更完整的 `createComponentConfig` properties/observers/relations
 - 分包
 - HMR
 - Portal
