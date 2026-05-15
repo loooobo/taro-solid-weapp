@@ -7,12 +7,18 @@ import {
   mergeProps as solidMergeProps,
   untrack
 } from 'solid-js/dist/solid.js'
-import { document, TaroElement, TaroNode } from '@taro-solid-weapp/runtime'
+import { document, normalizeEventName, TaroElement, TaroEvent, TaroNode } from '@taro-solid-weapp/runtime'
 
 type Accessor<T = unknown> = () => T
 
 const disposers = new WeakMap<TaroNode, () => void>()
 const currentValues = new WeakMap<TaroElement, TaroNode[]>()
+const eventProps = new WeakMap<TaroElement, Map<string, EventListenerRecord>>()
+
+interface EventListenerRecord {
+  type: string
+  listener: (event: TaroEvent) => void
+}
 
 export function createElement(name: string) {
   return document.createElement(name)
@@ -40,23 +46,28 @@ export function insert(parent: TaroElement, value: unknown, marker?: TaroNode | 
 }
 
 export function setProp(node: TaroElement, name: string, value: unknown) {
-  if (name === 'className') name = 'class'
   if (name === 'ref') {
     use(value as any, node)
     return value
   }
-  if (name.startsWith('on') && typeof value === 'function') {
-    node.addEventListener(name.slice(2).toLowerCase(), value as any)
+
+  const event = parseEventProp(name)
+  if (event) {
+    setEventProp(node, name, event.type, value, event.catch)
     return value
   }
-  if (name === 'style' && value && typeof value === 'object') {
-    Object.assign(node.style, value)
+
+  if (name === 'className') name = 'class'
+  if (name === 'class' || name === 'style' || name === 'dataset' || name.startsWith('data-')) {
+    node.setAttribute(name, value)
     return value
   }
-  if (name === 'dataset' && value && typeof value === 'object') {
-    Object.assign(node.dataset, value)
+
+  if (isEmptyValue(value) || (value === false && isBooleanProp(name))) {
+    node.removeAttribute(name)
     return value
   }
+
   node.setAttribute(name, value)
   return value
 }
@@ -100,6 +111,84 @@ export function dispose(root: TaroNode) {
 }
 
 export { batch }
+
+function setEventProp(node: TaroElement, propName: string, type: string, value: unknown, catchEvent: boolean) {
+  const props = eventProps.get(node) ?? new Map<string, EventListenerRecord>()
+  const previous = props.get(propName)
+  if (previous) node.removeEventListener(previous.type, previous.listener)
+
+  if (typeof value === 'function') {
+    const listener = (event: TaroEvent) => {
+      ;(value as (event: TaroEvent) => void)(event)
+      if (catchEvent) event.stopPropagation()
+    }
+    node.addEventListener(type, listener)
+    props.set(propName, { type, listener })
+    eventProps.set(node, props)
+  } else {
+    props.delete(propName)
+  }
+}
+
+function parseEventProp(name: string) {
+  if (/^(on|bind|catch)/.test(name)) {
+    return {
+      type: normalizeEventName(name),
+      catch: /^catch/.test(name) || /^onCatch/.test(name)
+    }
+  }
+  return null
+}
+
+function isEmptyValue(value: unknown) {
+  return value == null
+}
+
+function isBooleanProp(name: string) {
+  return booleanProps.has(name) || booleanProps.has(name.replace(/-([a-z])/g, (_, char: string) => char.toUpperCase()))
+}
+
+const booleanProps = new Set([
+  'adjustPosition',
+  'alwaysEmbed',
+  'animation',
+  'autoFocus',
+  'autoplay',
+  'bounces',
+  'checked',
+  'circular',
+  'controls',
+  'disabled',
+  'enableBackToTop',
+  'enableFlex',
+  'enhanced',
+  'fastDeceleration',
+  'focus',
+  'hidden',
+  'holdKeyboard',
+  'hoverStopPropagation',
+  'lazyLoad',
+  'loading',
+  'loop',
+  'muted',
+  'pagingEnabled',
+  'password',
+  'plain',
+  'refresherEnabled',
+  'refresherTriggered',
+  'reverse',
+  'scrollAnchoring',
+  'scrollWithAnimation',
+  'scrollX',
+  'scrollY',
+  'selected',
+  'showMenuByLongpress',
+  'showMessageCard',
+  'showScrollbar',
+  'usingSticky',
+  'vertical',
+  'webp'
+])
 
 function setDynamic(parent: TaroElement, value: unknown, marker: TaroNode | null) {
   // Keep the previous dynamic range per parent. This is enough for the current

@@ -3,6 +3,127 @@ export interface PageTemplateConfig {
   usingComponents?: Record<string, string>
 }
 
+const commonEvents = [
+  'tap',
+  'longpress',
+  'longtap',
+  'touchstart',
+  'touchmove',
+  'touchend',
+  'touchcancel',
+  'touchforcechange',
+  'transitionend',
+  'animationstart',
+  'animationiteration',
+  'animationend',
+  'input',
+  'focus',
+  'blur',
+  'confirm',
+  'keyboardheightchange',
+  'change',
+  'submit',
+  'reset',
+  'getuserinfo',
+  'contact',
+  'getphonenumber',
+  'error',
+  'load',
+  'scroll',
+  'scrolltoupper',
+  'scrolltolower',
+  'dragstart',
+  'dragging',
+  'dragend',
+  'refresherpulling',
+  'refresherrefresh',
+  'refresherrestore',
+  'refresherabort'
+]
+
+const componentAttrs: Record<string, string[]> = {
+  view: ['hidden', 'animation', 'hoverClass', 'hoverStopPropagation', 'hoverStartTime', 'hoverStayTime'],
+  text: ['hidden', 'selectable', 'userSelect', 'space', 'decode'],
+  button: [
+    'hidden',
+    'size',
+    'type',
+    'plain',
+    'disabled',
+    'loading',
+    'formType',
+    'openType',
+    'hoverClass',
+    'hoverStopPropagation',
+    'hoverStartTime',
+    'hoverStayTime',
+    'lang',
+    'sessionFrom',
+    'sendMessageTitle',
+    'sendMessagePath',
+    'sendMessageImg',
+    'appParameter',
+    'showMessageCard'
+  ],
+  input: [
+    'hidden',
+    'value',
+    'type',
+    'password',
+    'placeholder',
+    'placeholderStyle',
+    'placeholderClass',
+    'disabled',
+    'maxlength',
+    'cursorSpacing',
+    'autoFocus',
+    'focus',
+    'confirmType',
+    'confirmHold',
+    'cursor',
+    'selectionStart',
+    'selectionEnd',
+    'adjustPosition',
+    'holdKeyboard',
+    'alwaysEmbed',
+    'safePasswordCertPath',
+    'safePasswordLength',
+    'safePasswordTimeStamp',
+    'safePasswordNonce',
+    'safePasswordSalt',
+    'safePasswordCustomHash'
+  ],
+  image: ['hidden', 'src', 'mode', 'webp', 'lazyLoad', 'showMenuByLongpress'],
+  'scroll-view': [
+    'hidden',
+    'scrollX',
+    'scrollY',
+    'upperThreshold',
+    'lowerThreshold',
+    'scrollTop',
+    'scrollLeft',
+    'scrollIntoView',
+    'scrollWithAnimation',
+    'enableBackToTop',
+    'enableFlex',
+    'scrollAnchoring',
+    'refresherEnabled',
+    'refresherThreshold',
+    'refresherDefaultStyle',
+    'refresherBackground',
+    'refresherTriggered',
+    'enhanced',
+    'bounces',
+    'showScrollbar',
+    'pagingEnabled',
+    'fastDeceleration',
+    'type',
+    'reverse',
+    'usingSticky',
+    'scrollIntoViewAlignment'
+  ]
+}
+
 export class Template {
   readonly Adapter = {
     if: 'wx:if',
@@ -67,22 +188,14 @@ module.exports = { noop: noop }
     return `<template name="${templateName}">
   <block wx:if="{{i.nn === '#text'}}">{{i.v}}</block>
 ${cases}
-  <view wx:else id="{{i.uid || i.sid}}" data-sid="{{i.sid}}" class="{{i.cl}}" style="{{i.st}}" bindtap="eh" bindinput="eh" bindchange="eh">
+  <view wx:else ${this.buildAttrs('view')}>
 ${this.buildChildren(nextTemplateName)}
   </view>
 </template>`
   }
 
   private buildComponentTemplate(name: string, nextTemplateName: string) {
-    const attrs = [
-      'id="{{i.uid || i.sid}}"',
-      'data-sid="{{i.sid}}"',
-      'class="{{i.cl}}"',
-      'style="{{i.st}}"',
-      'bindtap="eh"',
-      'bindinput="eh"',
-      'bindchange="eh"'
-    ].join(' ')
+    const attrs = this.buildAttrs(name)
 
     if (name === 'text') {
       return `  <text wx:elif="{{i.nn === 'text'}}" ${attrs}>
@@ -91,12 +204,28 @@ ${this.buildChildren(nextTemplateName)}
     }
 
     if (name === 'input' || name === 'image') {
-      return `  <${name} wx:elif="{{i.nn === '${name}'}}" ${attrs} value="{{i.value}}" src="{{i.src}}" />`
+      return `  <${name} wx:elif="{{i.nn === '${name}'}}" ${attrs} />`
     }
 
     return `  <${name} wx:elif="{{i.nn === '${name}'}}" ${attrs}>
 ${this.buildChildren(nextTemplateName)}
   </${name}>`
+  }
+
+  private buildAttrs(name: string) {
+    const attrs = [
+      'id="{{i.uid || i.sid}}"',
+      'data-sid="{{i.sid}}"',
+      'class="{{i.cl}}"',
+      'style="{{i.st}}"',
+      ...this.buildComponentAttrs(name),
+      ...commonEvents.map(event => `bind${event}="eh"`)
+    ]
+    return attrs.join(' ')
+  }
+
+  private buildComponentAttrs(name: string) {
+    return (componentAttrs[name] ?? []).map(attr => `${toWeappAttr(attr)}="{{i.${attr}}}"`)
   }
 
   private buildChildren(nextTemplateName: string) {
@@ -105,4 +234,8 @@ ${this.buildChildren(nextTemplateName)}
       <template is="${nextTemplateName}" data="{{i:item}}" />
     </block>`
   }
+}
+
+function toWeappAttr(name: string) {
+  return name.replace(/[A-Z]/g, char => `-${char.toLowerCase()}`)
 }

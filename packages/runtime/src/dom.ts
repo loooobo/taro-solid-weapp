@@ -141,6 +141,7 @@ export class TaroElement extends TaroNode {
   attributes: Record<string, unknown> = {}
   dataset: Record<string, unknown> = {}
   style: Record<string, string | number> = {}
+  private styleText = ''
   private readonly listeners = new Map<string, Set<EventListener>>()
 
   constructor(ownerDocument: TaroDocument, public nodeName: string) {
@@ -165,6 +166,19 @@ export class TaroElement extends TaroNode {
 
   setAttribute(name: string, value: unknown) {
     if (name === 'className') name = 'class'
+    if (value == null) {
+      this.removeAttribute(name)
+      return
+    }
+    if (name === 'style') {
+      this.setStyle(value)
+      return
+    }
+    if (name === 'dataset') {
+      this.setDataset(value)
+      return
+    }
+    name = normalizeAttributeName(name)
     this.attributes[name] = value
     if (name === 'id' && typeof value === 'string') this.ownerDocument.indexId(value, this)
     if (name.startsWith('data-')) this.dataset[toDatasetKey(name.slice(5))] = value
@@ -176,7 +190,42 @@ export class TaroElement extends TaroNode {
   }
 
   removeAttribute(name: string) {
+    if (name === 'className') name = 'class'
+    if (name === 'style') {
+      this.style = {}
+      this.styleText = ''
+    }
+    if (name === 'dataset') this.dataset = {}
+    name = normalizeAttributeName(name)
+    if (name.startsWith('data-')) delete this.dataset[toDatasetKey(name.slice(5))]
     delete this.attributes[name]
+    this.markDirty()
+  }
+
+  setStyle(value: unknown) {
+    if (typeof value === 'string') {
+      this.style = {}
+      this.styleText = value
+    } else if (value && typeof value === 'object') {
+      this.styleText = ''
+      this.style = {}
+      for (const [key, styleValue] of Object.entries(value as Record<string, unknown>)) {
+        if (styleValue != null && styleValue !== false) this.style[key] = styleValue as string | number
+      }
+    } else {
+      this.style = {}
+      this.styleText = ''
+    }
+    this.markDirty()
+  }
+
+  setDataset(value: unknown) {
+    this.dataset = {}
+    if (value && typeof value === 'object') {
+      for (const [key, datasetValue] of Object.entries(value as Record<string, unknown>)) {
+        if (datasetValue != null) this.dataset[toDatasetKey(key)] = datasetValue
+      }
+    }
     this.markDirty()
   }
 
@@ -213,12 +262,12 @@ export class TaroElement extends TaroNode {
     }
 
     if (this.className) data.cl = this.className
-    const style = stringifyStyle(this.style)
+    const style = this.styleText || stringifyStyle(this.style)
     if (style) data.st = style
     if (Object.keys(this.dataset).length) data.dataset = { ...this.dataset }
 
     for (const [key, value] of Object.entries(this.attributes)) {
-      if (key === 'id' || key === 'class' || key === 'className') continue
+      if (key === 'id' || key === 'class' || key === 'className' || key === 'style' || key === 'dataset') continue
       data[key] = value
     }
 
@@ -316,15 +365,24 @@ export function eventHandler(mpEvent: any) {
   // before dispatching through the DOM-style bubbling path.
   const sid = mpEvent?.currentTarget?.dataset?.sid ?? mpEvent?.target?.dataset?.sid
   const targetSid = mpEvent?.target?.dataset?.sid ?? sid
-  const current = sid ? document.getElementBySid<TaroElement>(sid) : null
+  if (sid && targetSid && sid !== targetSid) return
+  const current = targetSid ? document.getElementBySid<TaroElement>(targetSid) : sid ? document.getElementBySid<TaroElement>(sid) : null
   const target = targetSid ? document.getElementBySid<TaroElement>(targetSid) : current
   if (!current) return
   const event = createEvent(mpEvent.type, { target, detail: mpEvent.detail })
   current.dispatchEvent(event)
 }
 
-function normalizeEventName(type: string) {
-  return type.replace(/^on/, '').toLowerCase()
+export function normalizeEventName(type: string) {
+  return type
+    .replace(/^(on|bind|catch):?/i, '')
+    .replace(/^catch/i, '')
+    .toLowerCase()
+}
+
+function normalizeAttributeName(name: string) {
+  if (name.startsWith('data-')) return name
+  return name.replace(/-([a-z])/g, (_, char: string) => char.toUpperCase())
 }
 
 function toDatasetKey(value: string) {

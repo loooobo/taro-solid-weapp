@@ -1,6 +1,6 @@
 # Solid WeApp Rspack Lite Memory
 
-更新时间：2026-05-13
+更新时间：2026-05-14
 
 ## 当前目标
 
@@ -50,6 +50,10 @@
   - ref 命令式访问
   - 简单列表渲染
   - `project.config.json` 指向 `dist/`
+- P0 代码侧已补齐：
+  - WXML 常见事件统一绑定到 `eh`，runtime 会忽略真实小程序祖先冒泡产生的重复回调。
+  - Solid JSX `setProp` 支持 class/className、style object/string、dataset、boolean attr、短横线属性转 camelCase、事件名大小写归一和 `catch/onCatch` 阻止冒泡语义。
+  - `view/text/button/input/image/scroll-view` 已补常见 WeApp 属性透传。
 
 ## 已验证
 
@@ -102,19 +106,6 @@ npm run build:example
   - 点击按钮后 count 更新。
   - ref 写入属性后不破坏更新。
   - 页面生命周期可用。
-- 修正/确认 WXML 事件绑定：
-  - 当前统一绑定 `bindtap/bindinput/bindchange` 到 `eh`。
-  - 需要根据属性名和事件名生成更完整映射。
-- 完善 `setProp`：
-  - boolean attr
-  - property vs attribute
-  - class/className
-  - style object/string
-  - dataset 序列化
-  - event name 大小写和 `catch` 语义。
-- 完善模板组件属性映射：
-  - `view/text/button/input/image/scroll-view` 目前只是最小属性。
-  - 需要补常见 WeApp 组件属性透传。
 
 优先级 P1：
 

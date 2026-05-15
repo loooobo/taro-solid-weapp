@@ -1,6 +1,6 @@
 import { createSignal } from 'solid-js/dist/solid.js'
 import { describe, expect, it, vi } from 'vitest'
-import { createPageConfig, eventHandler } from '@taro-solid-weapp/runtime'
+import { createEvent, createPageConfig, eventHandler } from '@taro-solid-weapp/runtime'
 import { createSolidApp } from './runtime.js'
 import { createElement, insert, setProp } from './reconciler.js'
 
@@ -43,6 +43,34 @@ describe('Solid app and page bridge', () => {
 
     button = findNode((ctx.data as any).root, 'button')
     expect(button?.cn?.[0]?.v).toBe('count:1')
+  })
+
+  it('normalizes JSX props for class, style, dataset, boolean attrs and catch events', () => {
+    const parent = createElement('view')
+    const button = createElement('button')
+    const childListener = vi.fn()
+    const parentListener = vi.fn()
+    parent.appendChild(button)
+
+    setProp(button, 'className', 'primary')
+    setProp(button, 'style', { backgroundColor: 'red' })
+    setProp(button, 'dataset', { itemId: 7 })
+    setProp(button, 'disabled', false)
+    setProp(button, 'open-type', 'getPhoneNumber')
+    setProp(parent, 'onTap', parentListener)
+    setProp(button, 'onCatchTap', childListener)
+
+    expect(button.toJSON()).toMatchObject({
+      cl: 'primary',
+      st: 'background-color:red',
+      dataset: { itemId: 7 },
+      openType: 'getPhoneNumber'
+    })
+    expect(button.toJSON().disabled).toBeUndefined()
+
+    button.dispatchEvent(createEvent('tap'))
+    expect(childListener).toHaveBeenCalledOnce()
+    expect(parentListener).not.toHaveBeenCalled()
   })
 })
 

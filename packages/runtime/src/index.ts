@@ -4,6 +4,7 @@ export {
   document,
   eventHandler,
   eventSource,
+  normalizeEventName,
   TaroElement,
   TaroEvent,
   TaroNode,

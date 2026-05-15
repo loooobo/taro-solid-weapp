@@ -6,6 +6,7 @@ describe('mini runtime DOM/BOM subset', () => {
     const view = document.createElement('view')
     view.setAttribute('id', 'runtime-test')
     view.setAttribute('data-kind', 'demo')
+    view.setAttribute('style', { backgroundColor: 'red', width: 12 })
     view.appendChild(document.createTextNode('hello'))
 
     expect(document.getElementById('runtime-test')).toBe(view)
@@ -13,9 +14,24 @@ describe('mini runtime DOM/BOM subset', () => {
     expect(view.toJSON()).toMatchObject({
       nn: 'view',
       uid: 'runtime-test',
+      st: 'background-color:red;width:12',
       dataset: { kind: 'demo' },
       cn: [{ nn: '#text', v: 'hello' }]
     })
+  })
+
+  it('replaces style strings and dataset objects', () => {
+    const view = document.createElement('view')
+    view.setAttribute('style', 'color:blue')
+    view.setAttribute('dataset', { itemId: 1, 'user-name': 'solid' })
+
+    expect(view.toJSON()).toMatchObject({
+      st: 'color:blue',
+      dataset: { itemId: 1, userName: 'solid' }
+    })
+
+    view.removeAttribute('dataset')
+    expect(view.toJSON().dataset).toBeUndefined()
   })
 
   it('dispatches events with bubbling and stopPropagation', () => {
@@ -48,5 +64,29 @@ describe('mini runtime DOM/BOM subset', () => {
 
     expect(listener).toHaveBeenCalledOnce()
     expect(listener.mock.calls[0][0].detail).toEqual({ value: 1 })
+  })
+
+  it('ignores ancestor native callbacks after DOM-style bubbling already ran', () => {
+    const parent = document.createElement('view') as TaroElement
+    const button = document.createElement('button') as TaroElement
+    const parentListener = vi.fn()
+    const childListener = vi.fn()
+    parent.appendChild(button)
+    parent.addEventListener('tap', parentListener)
+    button.addEventListener('tap', childListener)
+
+    const payload = {
+      type: 'tap',
+      currentTarget: { dataset: { sid: button.sid } },
+      target: { dataset: { sid: button.sid } }
+    }
+    eventHandler(payload)
+    eventHandler({
+      ...payload,
+      currentTarget: { dataset: { sid: parent.sid } }
+    })
+
+    expect(childListener).toHaveBeenCalledOnce()
+    expect(parentListener).toHaveBeenCalledOnce()
   })
 })
