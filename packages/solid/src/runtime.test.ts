@@ -48,7 +48,7 @@ describe('Solid app and page bridge', () => {
     expect(button?.cn?.[0]?.v).toBe('count:1')
   })
 
-  it('normalizes JSX props for class, style, dataset, boolean attrs and catch events', () => {
+  it('normalizes JSX props for class, style, dataset, element boolean attrs and catch events', () => {
     const parent = createElement('view')
     const button = createElement('button')
     const childListener = vi.fn()
@@ -74,6 +74,19 @@ describe('Solid app and page bridge', () => {
     button.dispatchEvent(createEvent('tap'))
     expect(childListener).toHaveBeenCalledOnce()
     expect(parentListener).not.toHaveBeenCalled()
+  })
+
+  it('only treats false props as boolean attrs on matching elements', () => {
+    const view = createElement('view')
+    const button = createElement('button')
+
+    setProp(button, 'disabled', false)
+    setProp(view, 'disabled', false)
+    setProp(view, 'hover-stop-propagation', false)
+
+    expect(button.toJSON().disabled).toBeUndefined()
+    expect(view.toJSON().disabled).toBe(false)
+    expect(view.toJSON().hoverStopPropagation).toBeUndefined()
   })
 
   it('runs page lifecycle hooks around mount and unload', async () => {

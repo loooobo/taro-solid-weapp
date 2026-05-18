@@ -8,6 +8,8 @@
 
 明确不做：native/custom component、CSS pipeline、分包、HMR、多平台、多框架、Portal、插件生态、现有 Taro CLI/create-app adapter。
 
+参考taro源码：`D:\taro-solid-weapp\.taro`
+
 ## 当前进度
 
 - 已建立 npm workspaces 独立仓库。
@@ -127,14 +129,6 @@ examples/basic/dist/pages/index/index.js
 - 当前模板最大深度暂定 16 层，后续需要变成可配置或复用 Taro 更完整的 non-recursive template 策略。
 
 ## 待实现功能
-
-优先级 P0：
-
-- 在微信开发者工具里手工验证最新 `dist`：
-  - 初次渲染完整内容。
-  - 点击按钮后 count 更新。
-  - ref 写入属性后不破坏更新。
-  - 页面生命周期可用。
 
 优先级 P1：
 

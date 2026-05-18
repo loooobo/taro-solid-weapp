@@ -64,7 +64,7 @@ export function setProp(node: TaroElement, name: string, value: unknown) {
     return value
   }
 
-  if (isEmptyValue(value) || (value === false && isBooleanProp(name))) {
+  if (isEmptyValue(value) || (value === false && isBooleanProp(node, name))) {
     node.removeAttribute(name)
     return value
   }
@@ -145,51 +145,61 @@ function isEmptyValue(value: unknown) {
   return value == null
 }
 
-function isBooleanProp(name: string) {
-  return booleanProps.has(name) || booleanProps.has(name.replace(/-([a-z])/g, (_, char: string) => char.toUpperCase()))
+function isBooleanProp(node: TaroElement, name: string) {
+  const normalizedName = normalizePropName(name)
+  const props = booleanPropsByElement.get(node.nodeName)
+  return !!props && props.has(normalizedName)
 }
 
-const booleanProps = new Set([
-  'adjustPosition',
-  'alwaysEmbed',
-  'animation',
-  'autoFocus',
-  'autoplay',
-  'bounces',
-  'checked',
-  'circular',
-  'controls',
-  'disabled',
-  'enableBackToTop',
-  'enableFlex',
-  'enhanced',
-  'fastDeceleration',
-  'focus',
-  'hidden',
-  'holdKeyboard',
-  'hoverStopPropagation',
-  'lazyLoad',
-  'loading',
-  'loop',
-  'muted',
-  'pagingEnabled',
-  'password',
-  'plain',
-  'refresherEnabled',
-  'refresherTriggered',
-  'reverse',
-  'scrollAnchoring',
-  'scrollWithAnimation',
-  'scrollX',
-  'scrollY',
-  'selected',
-  'showMenuByLongpress',
-  'showMessageCard',
-  'showScrollbar',
-  'usingSticky',
-  'vertical',
-  'webp'
-])
+function normalizePropName(name: string) {
+  if (name.startsWith('data-')) return name
+  return name.replace(/-([a-z])/g, (_, char: string) => char.toUpperCase())
+}
+
+const commonBooleanProps = ['hidden', 'animation']
+
+const booleanPropsByElement = createBooleanPropsMap({
+  view: ['hoverStopPropagation'],
+  text: ['selectable', 'userSelect', 'decode'],
+  button: ['plain', 'disabled', 'loading', 'hoverStopPropagation', 'showMessageCard'],
+  input: [
+    'password',
+    'disabled',
+    'autoFocus',
+    'focus',
+    'confirmHold',
+    'adjustPosition',
+    'holdKeyboard',
+    'alwaysEmbed'
+  ],
+  image: ['webp', 'lazyLoad', 'showMenuByLongpress'],
+  'scroll-view': [
+    'scrollX',
+    'scrollY',
+    'scrollWithAnimation',
+    'enableBackToTop',
+    'enableFlex',
+    'scrollAnchoring',
+    'refresherEnabled',
+    'refresherTriggered',
+    'enhanced',
+    'bounces',
+    'showScrollbar',
+    'pagingEnabled',
+    'fastDeceleration',
+    'reverse',
+    'usingSticky'
+  ]
+})
+
+function createBooleanPropsMap(propsByElement: Record<string, string[]>) {
+  return new Map(
+    Object.entries(propsByElement).map(([element, props]) => [
+      element,
+      new Set([...commonBooleanProps, ...props].map(normalizePropName))
+    ])
+  )
+}
 
 function setDynamic(parent: TaroElement, value: unknown, marker: TaroNode | null) {
   // Keep the previous dynamic range per parent. This is enough for the current
