@@ -6,7 +6,7 @@
 
 构建一个独立仓库的 Solid + 微信小程序 + Rspack 精简版，不接入现有 `taro build/create-app`。第一阶段只交付基础 DOM/BOM、事件、属性、ref、Solid universal JSX、mini app/page 装配和 WeApp WXML/JSON/WXS 产物。
 
-明确不做：native/custom component、CSS pipeline、分包、HMR、多平台、多框架、Portal、插件生态、现有 Taro CLI/create-app adapter。
+明确不做：native/custom component、CSS pipeline、分包、多平台、多框架、Portal、插件生态、现有 Taro CLI/create-app adapter。
 
 参考taro源码：`D:\taro-solid-weapp\.taro`
 
@@ -47,8 +47,9 @@
   - WXML/JSON/WXS asset emit。
   - `output.clean=false`，避免微信开发者工具占用 `dist` 时 Windows 报 `EBUSY`。
   - app/page shared runtime chunk：`runtime.js` + `common.js`，入口脚本通过小程序同步静态 `require` 加载公共 chunk，避免 app/page 各自内联 runtime、solid adapter、solid-js。
-  - 构建后会 patch 入口脚本，插入 `__webpack_require__.C(require("./common.js"))` / 页面相对路径 preload；同时把 Rspack runtime 的动态 chunk require 改成静态分支，规避微信开发者工具不收集动态 require 的问题。
+  - 构建后会 patch 入口脚本，插入 `require("./runtime.js")` / `require("./common.js")` 及页面相对路径 preload；chunk 产物使用 Taro 对齐的 `webpackJsonp` 形态，避免依赖微信开发者工具无法可靠收集的动态 require。
   - `MiniCompilerContext.commonChunks` 会从 Rspack stats 写入实际公共 chunk 名，当前示例为 `["runtime", "common"]`。
+  - watch/dev 模式会读取微信项目配置的 `setting.compileHotReLoad`，与 Taro mini 侧一致地让微信开发者工具处理页面热重载；不启用 Rspack `HotModuleReplacementPlugin`，也不注入页面模块缓存清理，避免生成额外全局更新信号触发全量刷新。
 - 示例应用已实现：
   - `Hello Solid WeApp`
   - signal 更新
@@ -98,7 +99,8 @@ npm run build:example
   - 断言 page `.json` 合并页面配置，page `.wxml` 正确引用相对路径 `base.wxml`。
   - 断言 `dist/runtime.js` 与 `dist/common.js` 存在。
   - 断言 `app.js` 使用 `require("./runtime.js")` 并静态 preload `require("./common.js")`，嵌套页面使用 `require("../../runtime.js")` 并静态 preload `require("../../common.js")`。
-  - 断言 `runtime.js` 不再包含 `require("./" + __webpack_require__.u(chunkId))` 动态 require。
+  - 断言公共 chunk/page chunk 使用 `wx["webpackJsonp"]`，runtime 保留 `chunkLoadingGlobal.push`。
+  - 断言 HMR 开启时页面入口不注入缓存清理，runtime 不包含 Rspack hot-update 支持；普通 build 即使 `compileHotReLoad: true` 也不启用 HMR。
   - 断言 `solid-js` 与 runtime 模块进入 `common.js`，不再同时内联到 app/page。
   - mock 执行生成的公共 chunk + app/page 入口后，tap 事件可更新到 `count: 1`。
   - 多页面构建已覆盖：两个 page entry、各自 `.json/.wxml/.js`、页面配置合并、`app.json.pages` 顺序、公共 chunk 静态 preload、两个 Page mock onLoad 后 root data 相互独立。
@@ -123,7 +125,7 @@ examples/basic/dist/pages/index/index.js
 
 - 微信小程序页面实际渲染依赖 `base.wxml` 非递归展开；普通递归模板会只显示第一层 root view。
 - 主包 app/page 已通过 Rspack `runtime.js + common.js` 共享公共模块；`globalThis` 状态共享仍保留，防御未来分包、独立 bundle 或外部化 require 场景。
-- 小程序公共 chunk 依赖 CommonJS 风格同步静态 `require`。微信开发者工具不会可靠收集 Rspack 生成的动态 `require("./" + chunkName)`，因此 runner 当前固定 `chunkLoading: "require"`、`chunkFormat: "commonjs"`、稳定文件名 `[name].js`，并做静态 require patch；暂不使用 hash 文件名。
+- 小程序公共 chunk 入口依赖同步静态 `require`，但 chunk 注册形态对齐 Taro 的 `webpackJsonp`。微信开发者工具不会可靠收集 Rspack 生成的动态 require，因此 runner 保持稳定文件名 `[name].js`，并在 app/page 入口做静态 require patch；暂不使用 hash 文件名。
 - Solid 默认入口在非浏览器环境可能走 server 行为，runner 里必须 alias 到 `solid-js/dist/solid.js`。
 - 微信开发者工具打开 `dist` 时，Windows 上删除目录可能 `EBUSY`，runner 不能用整目录 clean。
 - 当前模板最大深度暂定 16 层，后续需要变成可配置或复用 Taro 更完整的 non-recursive template 策略。
@@ -166,7 +168,6 @@ examples/basic/dist/pages/index/index.js
   - `custom-wrapper` 条件输出与 cache
   - 更完整的 `createComponentConfig` properties/observers/relations
 - 分包
-- HMR
 - Portal
 - 多平台
 - 多框架

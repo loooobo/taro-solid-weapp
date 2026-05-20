@@ -4,7 +4,8 @@
   "appid": "touristappid",
   "compileType": "miniprogram",
   "setting": {
-    "es6": true,
-    "minified": false
+    "es6": false,
+    "minified": false,
+    "compileHotReLoad": true
   }
 }

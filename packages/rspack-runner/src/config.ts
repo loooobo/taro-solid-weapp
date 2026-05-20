@@ -22,3 +22,18 @@ export async function loadPageConfig(sourceRoot: string, page: string) {
   }
   return {}
 }
+
+export async function loadMiniProjectConfig(cwd: string) {
+  // WeChat DevTools stores user-local switches in project.private.config.json.
+  // Taro reads the generated project config after merging; for this lite runner,
+  // private config gets the same effective priority by being read first.
+  for (const file of ['project.private.config.json', 'project.config.json']) {
+    try {
+      const content = await fs.readFile(path.join(cwd, file), 'utf8')
+      return JSON.parse(content) as Record<string, any>
+    } catch {
+      // Taro treats the mini project config as optional for this behavior.
+    }
+  }
+  return {}
+}

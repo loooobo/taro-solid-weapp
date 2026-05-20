@@ -12,6 +12,14 @@ const pageLoader = path.join(packageRoot, 'loaders', 'page.cjs')
 
 export async function runRspack(ctx: MiniCompilerContext, watch = false) {
   const loaderMeta = getLoaderMeta()
+  const plugins: rspack.Configuration['plugins'] = [
+    new rspack.DefinePlugin({
+      'process.env.TARO_PLATFORM': JSON.stringify('mini'),
+      'process.env.TARO_ENV': JSON.stringify('weapp'),
+      'process.env.NODE_ENV': JSON.stringify('development')
+    })
+  ]
+
   const entries: Record<string, string> = {
     app: `${ctx.appEntry}?solid-weapp-app`
   }
@@ -30,8 +38,9 @@ export async function runRspack(ctx: MiniCompilerContext, watch = false) {
       path: ctx.outputRoot,
       filename: '[name].js',
       chunkFilename: '[name].js',
-      chunkLoading: 'require',
-      chunkFormat: 'commonjs',
+      // Taro mini chunks are registered through webpackJsonp. Keeping this shape
+      // lets WeChat DevTools reload changed page chunks without Rspack hot-update files.
+      chunkLoadingGlobal: 'webpackJsonp',
       globalObject: 'wx',
       // DevTools often locks dist on Windows; overwrite files instead of
       // deleting the directory before each build.
@@ -103,13 +112,7 @@ export async function runRspack(ctx: MiniCompilerContext, watch = false) {
         }
       ]
     },
-    plugins: [
-      new rspack.DefinePlugin({
-        'process.env.TARO_PLATFORM': JSON.stringify('mini'),
-        'process.env.TARO_ENV': JSON.stringify('weapp'),
-        'process.env.NODE_ENV': JSON.stringify('development')
-      })
-    ]
+    plugins
   }
 
   const compiler = rspack.rspack(config)
@@ -122,7 +125,7 @@ export async function runRspack(ctx: MiniCompilerContext, watch = false) {
         .then(async () => {
           if (!failed) {
             recordCommonChunks(ctx, stats)
-            await patchMiniChunkRequires(ctx)
+            await patchMiniChunks(ctx)
           }
           await emitMiniAssets(ctx)
         })
@@ -139,7 +142,7 @@ export async function runRspack(ctx: MiniCompilerContext, watch = false) {
       failed ? reject(failed) : resolve()
     })
   })
-  await patchMiniChunkRequires(ctx)
+  await patchMiniChunks(ctx)
   await emitMiniAssets(ctx)
 }
 
@@ -210,48 +213,61 @@ function recordCommonChunks(ctx: MiniCompilerContext, stats: rspack.Stats | unde
   })
 }
 
-async function patchMiniChunkRequires(ctx: MiniCompilerContext) {
+async function patchMiniChunks(ctx: MiniCompilerContext) {
   const chunks = ctx.commonChunks.filter(chunk => chunk !== 'runtime')
-  if (!chunks.length) return
 
-  await patchRuntimeChunkLoader(ctx, chunks)
+  // Mini programs only reliably collect literal require() dependencies from entry files.
+  // Preload runtime/common from each app/page entry, then let webpackJsonp register modules.
   await Promise.all(['app', ...ctx.pages].map(entry => patchEntryChunkPreloads(ctx, entry, chunks)))
+  if (ctx.hot) await patchMiniHmrRuntime(ctx)
 }
 
-async function patchRuntimeChunkLoader(ctx: MiniCompilerContext, chunks: string[]) {
+async function patchMiniHmrRuntime(ctx: MiniCompilerContext) {
   const file = ctx.getScriptPath('runtime')
   const code = await fs.readFile(file, 'utf8')
-  const dynamicRequire = 'installChunk(require("./" + __webpack_require__.u(chunkId)));'
-  if (!code.includes(dynamicRequire)) return
+  if (code.includes('miniHMRCallback')) return
 
-  const staticRequire = chunks
-    .map(chunk => {
-      return `if (${JSON.stringify(chunk)} === chunkId) {
-			installChunk(require(${JSON.stringify(`./${chunk}.js`)}));
-			return;
-		}`
-    })
-    .join(' else ')
+  const marker = 'chunkLoadingGlobal.push = __rspack_jsonp.bind(null, chunkLoadingGlobal.push.bind(chunkLoadingGlobal));'
+  if (!code.includes(marker)) return
 
-  await fs.writeFile(file, code.replace(dynamicRequire, `${staticRequire}
-		throw new Error("Unknown mini chunk: " + chunkId);`))
+  // Port of TaroMiniHMRPlugin's tiny mini-program HMR hook: when DevTools pushes
+  // an already-installed chunk, drop that chunk and its module cache before replaying it.
+  // Do not enable Rspack's HotModuleReplacementPlugin here; its hot-update assets
+  // make WeChat DevTools treat page edits like a full app update.
+  const miniHmr = `${marker}
+var miniHMRCallback = function(parentChunkLoadingFunction, data) {
+  var chunkIds = data[0];
+  var moreModules = data[1];
+  if (chunkIds.some(function(id) { return installedChunks[id] === 0 })) {
+    chunkIds.forEach(function(id) {
+      delete installedChunks[id];
+    });
+    Object.keys(moreModules).forEach(function(id) {
+      delete __webpack_module_cache__[id];
+    });
+  }
+  if (parentChunkLoadingFunction) parentChunkLoadingFunction(data);
+}
+chunkLoadingGlobal.push = miniHMRCallback.bind(null, chunkLoadingGlobal.push.bind(chunkLoadingGlobal));`
+
+  await fs.writeFile(file, code.replace(marker, miniHmr))
 }
 
 async function patchEntryChunkPreloads(ctx: MiniCompilerContext, entry: string, chunks: string[]) {
   const file = ctx.getScriptPath(entry)
   const code = await fs.readFile(file, 'utf8')
-  const marker = '__webpack_require__.C(exports)'
-  if (!code.includes(marker) || code.includes('__solidWeappStaticChunkPreload')) return
+  if (code.includes('__solidWeappStaticChunkPreload')) return
 
   const entryDir = path.dirname(file)
-  const preloads = chunks.map(chunk => {
+  const preloadChunks = ['runtime', ...chunks]
+  const preloads = preloadChunks.map(chunk => {
     const chunkFile = path.join(ctx.outputRoot, `${chunk}.js`)
-    return `__webpack_require__.C(require(${JSON.stringify(relativeRequire(entryDir, chunkFile))}));`
+    return `require(${JSON.stringify(relativeRequire(entryDir, chunkFile))});`
   })
 
-  await fs.writeFile(file, code.replace(marker, `${marker}
-// __solidWeappStaticChunkPreload: WeChat DevTools only collects static require() calls.
-${preloads.join('\n')}`))
+  await fs.writeFile(file, `// __solidWeappStaticChunkPreload: WeChat DevTools only collects static require() calls.
+${preloads.join('\n')}
+${code}`)
 }
 
 function relativeRequire(fromDir: string, file: string) {

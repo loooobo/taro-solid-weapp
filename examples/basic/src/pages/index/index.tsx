@@ -6,11 +6,6 @@ export default function Index() {
   const [count, setCount] = createSignal(0)
   let boxRef: TaroElement | undefined
 
-  const touchRef = () => {
-    boxRef?.setAttribute('data-ref-ready', 'yes')
-    setCount(count() + 1)
-  }
-
   const s = createMutable({
     list: ['signal', 'event', 'ref']
   })
@@ -18,8 +13,9 @@ export default function Index() {
   return (
     <view class="page" ref={boxRef}>
       <text>Hello Solid WeApp</text>
-      <button onTap={()=> s.list.pop()}>test</button>
-      <button onTap={()=> s.list.push('new item')}>test</button>
+      <button onTap={()=> s.list.pop()}>test1</button>
+      <button onTap={()=> s.list.push('new item')}>test2</button>
+      <button onTap={()=> wx.navigateTo({ url: '/pages/two/index' })}>test131</button>
 
       {/* <view>count:{count()}</view> */}
       <Test show={count() % 2 === 0}/>

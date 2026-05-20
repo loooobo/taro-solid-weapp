@@ -1,6 +1,6 @@
 # Solid WeApp Rspack Lite
 
-An independent npm-workspaces prototype for a trimmed Solid + WeChat Mini Program stack. It does not use `taro build`, `create-app`, webpack5 compatibility mode, CSS processing, subpackages, HMR, Portal, or multi-platform branches.
+An independent npm-workspaces prototype for a trimmed Solid + WeChat Mini Program stack. It does not use `taro build`, `create-app`, webpack5 compatibility mode, CSS processing, subpackages, Portal, or multi-platform branches.
 
 ## Packages
 
@@ -29,6 +29,8 @@ npm run dev
 
 Open `examples/basic` in WeChat DevTools. The project config points `miniprogramRoot` at `dist/`.
 
+In watch mode, mini HMR follows Taro's WeChat behavior: it is enabled only when `setting.compileHotReLoad` is `true` in `project.private.config.json` or `project.config.json`.
+
 ## Current Scope
 
 Supported in this first pass:
@@ -39,4 +41,4 @@ Supported in this first pass:
 
 Explicitly deferred:
 
-- CSS pipeline, subpackages, HMR, Portal, multi-platform emitters, multi-framework support, plugin ecosystem integration, and current Taro CLI/create-app adapters.
+- CSS pipeline, subpackages, Portal, multi-platform emitters, multi-framework support, plugin ecosystem integration, and current Taro CLI/create-app adapters.

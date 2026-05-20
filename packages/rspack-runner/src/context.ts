@@ -6,6 +6,7 @@ export interface MiniCompilerContext {
   outputRoot: string
   appEntry: string
   appConfig: Record<string, any>
+  hot: boolean
   pages: string[]
   filesConfig: Map<string, Record<string, any>>
   nativeComponents: Map<string, Record<string, string>>
@@ -27,6 +28,7 @@ export function createMiniCompilerContext(options: {
   sourceRoot?: string
   outputRoot?: string
   appConfig: Record<string, any>
+  hot?: boolean
 }): MiniCompilerContext {
   const sourceRoot = path.resolve(options.cwd, options.sourceRoot ?? 'src')
   const outputRoot = path.resolve(options.cwd, options.outputRoot ?? 'dist')
@@ -38,6 +40,7 @@ export function createMiniCompilerContext(options: {
     outputRoot,
     appEntry: path.join(sourceRoot, 'app.tsx'),
     appConfig: options.appConfig,
+    hot: options.hot ?? false,
     pages,
     filesConfig: new Map(),
     nativeComponents: new Map(),

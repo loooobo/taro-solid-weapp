@@ -3,6 +3,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { loadMiniProjectConfig } from './config.js'
 import { build } from './index.js'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
@@ -55,12 +56,13 @@ describe('Rspack mini chunks', () => {
     expect(pageWxml).toContain('<template is="taro_tmpl" data="{{root:root}}" />')
     expect(baseWxml).toContain('<template name="taro_tmpl">')
     expect(utilsWxs).toContain('module.exports')
-    expect(appJs).toContain('require("./runtime.js")')
-    expect(appJs).toContain('__webpack_require__.C(require("./common.js"));')
-    expect(pageJs).toContain('require("../../runtime.js")')
-    expect(pageJs).toContain('__webpack_require__.C(require("../../common.js"));')
-    expect(runtimeJs).toContain('require("./common.js")')
-    expect(runtimeJs).not.toContain('require("./" + __webpack_require__.u(chunkId))')
+    expect(appJs).toContain('require("./runtime.js");')
+    expect(appJs).toContain('require("./common.js");')
+    expect(pageJs).toContain('require("../../runtime.js");')
+    expect(pageJs).toContain('require("../../common.js");')
+    expect(commonJs).toContain('wx["webpackJsonp"]')
+    expect(pageJs).toContain('wx["webpackJsonp"]')
+    expect(runtimeJs).toContain('chunkLoadingGlobal.push')
     expect(appJs).not.toContain('node_modules/solid-js/dist/solid.js"(')
     expect(pageJs).not.toContain('node_modules/solid-js/dist/solid.js"(')
     expect(commonJs).toContain('node_modules/solid-js/dist/solid.js"(')
@@ -105,15 +107,7 @@ describe('Rspack mini chunks', () => {
     const button = findNode(latestRoot, 'button')
     expect(button?.sid).toBeTruthy()
 
-    const domModuleId = commonJs.match(/"([^"]*packages\/runtime\/dist\/dom\.js)"/)?.[1]
-    expect(domModuleId).toBeTruthy()
-
-    const webpackRequire = require(path.join(dist, 'runtime.js'))
-    const { eventHandler } = webpackRequire(domModuleId) as {
-      eventHandler: (event: unknown) => void
-    }
-
-    eventHandler({
+    pageConfigs[0].eh({
       type: 'tap',
       currentTarget: { dataset: { sid: button.sid } },
       target: { dataset: { sid: button.sid } }
@@ -173,14 +167,16 @@ describe('Rspack mini chunks', () => {
     })
     expect(indexWxml).toContain('<import src="../../base.wxml"/>')
     expect(detailWxml).toContain('<import src="../../base.wxml"/>')
-    expect(appJs).toContain('require("./runtime.js")')
-    expect(appJs).toContain('__webpack_require__.C(require("./common.js"));')
-    expect(indexJs).toContain('require("../../runtime.js")')
-    expect(indexJs).toContain('__webpack_require__.C(require("../../common.js"));')
-    expect(detailJs).toContain('require("../../runtime.js")')
-    expect(detailJs).toContain('__webpack_require__.C(require("../../common.js"));')
-    expect(runtimeJs).toContain('require("./common.js")')
-    expect(runtimeJs).not.toContain('require("./" + __webpack_require__.u(chunkId))')
+    expect(appJs).toContain('require("./runtime.js");')
+    expect(appJs).toContain('require("./common.js");')
+    expect(indexJs).toContain('require("../../runtime.js");')
+    expect(indexJs).toContain('require("../../common.js");')
+    expect(detailJs).toContain('require("../../runtime.js");')
+    expect(detailJs).toContain('require("../../common.js");')
+    expect(commonJs).toContain('wx["webpackJsonp"]')
+    expect(indexJs).toContain('wx["webpackJsonp"]')
+    expect(detailJs).toContain('wx["webpackJsonp"]')
+    expect(runtimeJs).toContain('chunkLoadingGlobal.push')
     expect(indexJs).not.toContain('node_modules/solid-js/dist/solid.js"(')
     expect(detailJs).not.toContain('node_modules/solid-js/dist/solid.js"(')
     expect(commonJs).toContain('node_modules/solid-js/dist/solid.js"(')
@@ -217,14 +213,90 @@ describe('Rspack mini chunks', () => {
     expect(collectText(indexCtx.data.root).join('')).not.toContain('Detail page ready')
     expect(collectText(detailCtx.data.root).join('')).not.toContain('Index page ready')
   })
+
+  it('keeps Rspack hot update code out of page and runtime output when hot is enabled', async () => {
+    resetRuntimeGlobals()
+    const cwd = await createTempProject()
+    const ctx = await build({ cwd, hot: true })
+    const dist = path.join(cwd, 'dist')
+
+    expect(ctx.hot).toBe(true)
+
+    const appJs = await fs.readFile(path.join(dist, 'app.js'), 'utf8')
+    const pageJs = await fs.readFile(path.join(dist, 'pages/index/index.js'), 'utf8')
+    const runtimeJs = await fs.readFile(path.join(dist, 'runtime.js'), 'utf8')
+
+    expect(appJs).toContain('require("./runtime.js");')
+    expect(appJs).toContain('require("./common.js");')
+    expect(pageJs).toContain('require("../../runtime.js");')
+    expect(pageJs).toContain('require("../../common.js");')
+    expect(pageJs).not.toContain('__webpack_require__.c || {};')
+    expect(runtimeJs).toContain('miniHMRCallback')
+    expect(runtimeJs).not.toContain('hot-update.js')
+    expect(runtimeJs).not.toContain('__webpack_require__.hmrC')
+  })
+
+  it('keeps HMR disabled for ordinary builds even when compileHotReLoad is true', async () => {
+    resetRuntimeGlobals()
+    const cwd = await createTempProject({ projectPrivateConfig: { setting: { compileHotReLoad: true } } })
+    const ctx = await build({ cwd })
+    const pageJs = await fs.readFile(path.join(cwd, 'dist/pages/index/index.js'), 'utf8')
+
+    expect(ctx.hot).toBe(false)
+    expect(pageJs).not.toContain('__webpack_require__.c || {};')
+  })
+
+  it('does not rewrite unchanged mini assets on repeated emits', async () => {
+    resetRuntimeGlobals()
+    const cwd = await createTempProject()
+    await build({ cwd })
+    const appJson = path.join(cwd, 'dist/app.json')
+    const firstStat = await fs.stat(appJson)
+
+    await delay(50)
+    await build({ cwd })
+
+    const secondStat = await fs.stat(appJson)
+    expect(secondStat.mtimeMs).toBe(firstStat.mtimeMs)
+  })
+
+  it('prefers project.private.config.json over project.config.json for mini HMR settings', async () => {
+    const cwd = await fs.mkdtemp(path.join(repoRoot, '.tmp-rspack-test-'))
+    tempRoots.push(cwd)
+
+    await fs.writeFile(path.join(cwd, 'project.config.json'), '{"setting":{"compileHotReLoad":false}}\n')
+    await fs.writeFile(path.join(cwd, 'project.private.config.json'), '{"setting":{"compileHotReLoad":true}}\n')
+
+    await expect(loadMiniProjectConfig(cwd)).resolves.toMatchObject({
+      setting: { compileHotReLoad: true }
+    })
+  })
+
+  it('does not inject page HMR cleanup from the page loader', () => {
+    const pageLoader = require(path.join(repoRoot, 'packages/rspack-runner/loaders/page.cjs'))
+    const resourcePath = path.join(repoRoot, 'src/pages/index/index.tsx')
+    const source = 'export default function Index() { return null }'
+
+    const cold = pageLoader.call(loaderContext(resourcePath, false), source)
+    const hot = pageLoader.call(loaderContext(resourcePath, true), source)
+
+    expect(cold).not.toContain('__webpack_require__.c || {};')
+    expect(hot).not.toContain('__webpack_require__.c || {};')
+  })
 })
 
-async function createTempProject() {
+async function createTempProject(options: { projectPrivateConfig?: Record<string, unknown> } = {}) {
   const cwd = await fs.mkdtemp(path.join(repoRoot, '.tmp-rspack-test-'))
   tempRoots.push(cwd)
 
   await fs.mkdir(path.join(cwd, 'src/pages/index'), { recursive: true })
   await fs.writeFile(path.join(cwd, 'package.json'), '{"type":"commonjs"}\n')
+  if (options.projectPrivateConfig) {
+    await fs.writeFile(
+      path.join(cwd, 'project.private.config.json'),
+      `${JSON.stringify(options.projectPrivateConfig, null, 2)}\n`
+    )
+  }
   await fs.writeFile(
     path.join(cwd, 'src/app.config.js'),
     `module.exports = {
@@ -277,6 +349,23 @@ export default function Index() {
   )
 
   return cwd
+}
+
+function loaderContext(resourcePath: string, hot: boolean) {
+  return {
+    resourcePath,
+    getOptions() {
+      return {
+        pages: {
+          'pages/index/index': {
+            navigationBarTitleText: 'Hello Solid'
+          }
+        },
+        loaderMeta: {},
+        hot
+      }
+    }
+  }
 }
 
 async function createMultiPageProject() {
@@ -406,13 +495,18 @@ function flush() {
   return new Promise(resolve => setTimeout(resolve, 0))
 }
 
+function delay(ms: number) {
+  return new Promise(resolve => setTimeout(resolve, ms))
+}
+
 function resetRuntimeGlobals() {
   for (const key of [
     '__solidWeappCurrent',
     '__solidWeappDocument',
     '__solidWeappHooks',
     '__solidWeappPageInstances',
-    '__solidWeappIdSeed'
+    '__solidWeappIdSeed',
+    'webpackJsonp'
   ]) {
     delete (globalThis as Record<string, unknown>)[key]
   }
