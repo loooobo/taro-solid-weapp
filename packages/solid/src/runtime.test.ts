@@ -67,6 +67,7 @@ describe('Solid app and page bridge', () => {
       cl: 'primary',
       st: 'background-color:red',
       dataset: { itemId: 7 },
+      ha: 'openType',
       openType: 'getPhoneNumber'
     })
     expect(button.toJSON().disabled).toBeUndefined()
@@ -87,6 +88,8 @@ describe('Solid app and page bridge', () => {
     expect(button.toJSON().disabled).toBeUndefined()
     expect(view.toJSON().disabled).toBe(false)
     expect(view.toJSON().hoverStopPropagation).toBeUndefined()
+    expect(view.toJSON().ha).toBe('disabled')
+    expect(button.toJSON().ha).toBeUndefined()
   })
 
   it('runs page lifecycle hooks around mount and unload', async () => {

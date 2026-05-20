@@ -15,4 +15,13 @@ describe('WeApp template emitter', () => {
     expect(base).toContain('placeholder-class="{{i.placeholderClass}}"')
     expect(base).toContain('show-menu-by-longpress="{{i.showMenuByLongpress}}"')
   })
+
+  it('emits clean branches for nodes without component attrs', () => {
+    const base = new Template().buildBaseTemplate()
+
+    expect(base).toContain(`<view wx:elif="{{i.nn === 'view' && !i.ha}}" id="{{i.uid || i.sid}}" data-sid="{{i.sid}}" class="{{i.cl}}" style="{{i.st}}" bindtap="eh"`)
+    expect(base).toContain(`<button wx:elif="{{i.nn === 'button' && !i.ha}}" id="{{i.uid || i.sid}}" data-sid="{{i.sid}}" class="{{i.cl}}" style="{{i.st}}" bindtap="eh"`)
+    expect(base).toContain(`<button wx:elif="{{i.nn === 'button' && i.ha === 'openType'}}" id="{{i.uid || i.sid}}" data-sid="{{i.sid}}" class="{{i.cl}}" style="{{i.st}}" open-type="{{i.openType}}" bindtap="eh"`)
+    expect(base).toContain(`<button wx:elif="{{i.nn === 'button'}}" id="{{i.uid || i.sid}}" data-sid="{{i.sid}}" class="{{i.cl}}" style="{{i.st}}" hidden="{{i.hidden}}" size="{{i.size}}"`)
+  })
 })

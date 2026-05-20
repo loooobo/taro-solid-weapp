@@ -195,37 +195,76 @@ ${this.buildChildren(nextTemplateName)}
   }
 
   private buildComponentTemplate(name: string, nextTemplateName: string) {
-    const attrs = this.buildAttrs(name)
+    const componentSpecificAttrs = componentAttrs[name] ?? []
+    const cleanAttrs = this.buildAttrs(name)
+    // The all-attrs branch is only for nodes carrying multiple component attrs.
+    const attrs = this.buildAttrs(name, componentSpecificAttrs)
+    // Generate narrow single-attr branches so common cases like openType do
+    // not pull in unrelated empty hover-class/send-message attrs in DevTools.
+    const singleAttrTemplates = componentSpecificAttrs
+      .map(attr => this.buildComponentTemplateVariant(name, `i.ha === '${attr}'`, this.buildAttrs(name, [attr]), nextTemplateName))
+      .join('')
+    const hasComponentAttrs = !!componentSpecificAttrs.length
+    // Nodes without component attrs use a clean branch. WXML does not support
+    // omitting an attribute just because its interpolation value is undefined.
+    const cleanCondition = hasComponentAttrs ? ` && !i.ha` : ''
 
     if (name === 'text') {
-      return `  <text wx:elif="{{i.nn === 'text'}}" ${attrs}>
+      return `  <text wx:elif="{{i.nn === 'text'${cleanCondition}}}" ${cleanAttrs}>
+${this.buildChildren(nextTemplateName)}
+  </text>${singleAttrTemplates}${hasComponentAttrs
+    ? `
+  <text wx:elif="{{i.nn === 'text'}}" ${attrs}>
 ${this.buildChildren(nextTemplateName)}
   </text>`
+    : ''}`
     }
 
     if (name === 'input' || name === 'image') {
-      return `  <${name} wx:elif="{{i.nn === '${name}'}}" ${attrs} />`
+      return `  <${name} wx:elif="{{i.nn === '${name}'${cleanCondition}}}" ${cleanAttrs} />${singleAttrTemplates}${hasComponentAttrs
+    ? `
+  <${name} wx:elif="{{i.nn === '${name}'}}" ${attrs} />`
+    : ''}`
     }
 
-    return `  <${name} wx:elif="{{i.nn === '${name}'}}" ${attrs}>
+    return `  <${name} wx:elif="{{i.nn === '${name}'${cleanCondition}}}" ${cleanAttrs}>
+${this.buildChildren(nextTemplateName)}
+  </${name}>${singleAttrTemplates}${hasComponentAttrs
+    ? `
+  <${name} wx:elif="{{i.nn === '${name}'}}" ${attrs}>
+${this.buildChildren(nextTemplateName)}
+  </${name}>`
+    : ''}`
+  }
+
+  // Helper for the narrow branches keyed by i.ha, e.g. openType -> only
+  // open-type instead of the full button prop surface.
+  private buildComponentTemplateVariant(name: string, condition: string, attrs: string, nextTemplateName: string) {
+    if (name === 'input' || name === 'image') {
+      return `
+  <${name} wx:elif="{{i.nn === '${name}' && ${condition}}}" ${attrs} />`
+    }
+
+    return `
+  <${name} wx:elif="{{i.nn === '${name}' && ${condition}}}" ${attrs}>
 ${this.buildChildren(nextTemplateName)}
   </${name}>`
   }
 
-  private buildAttrs(name: string) {
+  private buildAttrs(name: string, attrsToInclude: string[] = []) {
     const attrs = [
       'id="{{i.uid || i.sid}}"',
       'data-sid="{{i.sid}}"',
       'class="{{i.cl}}"',
       'style="{{i.st}}"',
-      ...this.buildComponentAttrs(name),
+      ...this.buildComponentAttrs(attrsToInclude),
       ...commonEvents.map(event => `bind${event}="eh"`)
     ]
     return attrs.join(' ')
   }
 
-  private buildComponentAttrs(name: string) {
-    return (componentAttrs[name] ?? []).map(attr => `${toWeappAttr(attr)}="{{i.${attr}}}"`)
+  private buildComponentAttrs(attrs: string[]) {
+    return attrs.map(attr => `${toWeappAttr(attr)}="{{i.${attr}}}"`)
   }
 
   private buildChildren(nextTemplateName: string) {

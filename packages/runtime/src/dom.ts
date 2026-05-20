@@ -8,6 +8,8 @@ export interface MiniDataNode {
   v?: string
   cl?: string
   st?: string
+  // Attribute hint used by WXML templates to avoid rendering empty component attrs.
+  ha?: true | string
   dataset?: Record<string, unknown>
   [key: string]: unknown
 }
@@ -295,6 +297,11 @@ export class TaroElement extends TaroNode {
     const style = this.styleText || stringifyStyle(this.style)
     if (style) data.st = style
     if (Object.keys(this.dataset).length) data.dataset = { ...this.dataset }
+    // WXML cannot conditionally spread attributes, so template selection needs
+    // a compact hint: undefined = clean branch, string = single-attr branch,
+    // true = fallback branch with all known component attrs.
+    const attrHint = this.getAttrHint()
+    if (attrHint) data.ha = attrHint
 
     for (const [key, value] of Object.entries(this.attributes)) {
       if (key === 'id' || key === 'class' || key === 'className' || key === 'style' || key === 'dataset') continue
@@ -318,6 +325,9 @@ export class TaroElement extends TaroNode {
       return
     }
     this.markFieldDirty(name, this.attributes[name])
+    // Keep template branch selection in sync when component attrs are patched
+    // after the initial full-tree setData.
+    this.markFieldDirty('ha', this.getAttrHint())
   }
 
   private markRemovedAttributeDirty(name: string) {
@@ -334,6 +344,17 @@ export class TaroElement extends TaroNode {
       return
     }
     this.markFieldDirty(name, undefined)
+    // Removing the last component attr should move the node back to the clean
+    // branch so DevTools does not show empty hover/open-type/etc. props.
+    this.markFieldDirty('ha', this.getAttrHint())
+  }
+
+  private getAttrHint() {
+    const attrs = Object.keys(this.attributes).filter(
+      key => key !== 'id' && key !== 'class' && key !== 'className' && key !== 'style' && key !== 'dataset'
+    )
+    if (attrs.length === 0) return undefined
+    return attrs.length === 1 ? attrs[0] : true
   }
 
   private serializedStyle() {
