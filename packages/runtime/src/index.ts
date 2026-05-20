@@ -1,4 +1,5 @@
 export { Current, getCurrentInstance } from './current.js'
+export type { CurrentRouter, CurrentState, MiniInstance, RuntimeApp, RuntimeComponent } from './current.js'
 export {
   createEvent,
   document,
@@ -11,6 +12,7 @@ export {
   TaroRootElement,
   TaroText
 } from './dom.js'
+export type { MiniDataNode, MiniEventPayload } from './dom.js'
 export {
   createComponentConfig,
   createPageConfig,

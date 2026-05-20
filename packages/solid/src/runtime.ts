@@ -4,13 +4,20 @@ import {
   document,
   hooks,
   injectPageInstance,
+  MiniInstance,
   PAGE_INIT,
   perf,
+  RuntimeApp,
+  RuntimeComponent,
   TaroRootElement
 } from '@taro-solid-weapp/runtime'
 import { dispose, render } from './reconciler.js'
 
-type SolidComponent = (props?: any) => any
+type SolidComponent = RuntimeComponent
+
+type MiniLifecycleImpl = {
+  app: [string, string, string]
+}
 
 export function getLoaderMeta() {
   return {
@@ -26,9 +33,11 @@ export function getLoaderMeta() {
 }
 
 export function setReconciler() {
-  hooks.tap('batchedEventUpdates', cb => batch(cb))
+  hooks.tap('batchedEventUpdates', cb => {
+    if (typeof cb === 'function') batch(cb as () => void)
+  })
   hooks.tap('mergePageInstance', (prev, next) => {
-    if (!prev || !next || 'constructor' in prev) return
+    if (!isRecord(prev) || !isRecord(next) || 'constructor' in prev) return
     for (const key of Object.keys(prev)) {
       const prevList = Array.isArray(prev[key]) ? prev[key] : [prev[key]]
       const nextList = Array.isArray(next[key]) ? next[key] : next[key] ? [next[key]] : []
@@ -42,8 +51,8 @@ export function createSolidApp(App: SolidComponent, config: Record<string, unkno
 
   const mounted = new Map<string, TaroRootElement>()
   const appRoot = document.getElementById<TaroRootElement>('app') ?? document.documentElement
-  const appRef = {
-    mount(component: SolidComponent, id: string, cb?: () => void, mpCtx?: any) {
+  const appRef: RuntimeApp = {
+    mount(component: RuntimeComponent, id: string, cb?: () => void, mpCtx?: MiniInstance) {
       const root = document.createElement('root') as TaroRootElement
       root.id = id
       root.ctx = mpCtx ?? null
@@ -73,7 +82,7 @@ export function createSolidApp(App: SolidComponent, config: Record<string, unkno
 
   render(() => App({ ref: appRef }), appRoot)
 
-  const [ONLAUNCH, ONSHOW, ONHIDE] = hooks.call('getMiniLifecycleImpl').app
+  const [ONLAUNCH, ONSHOW, ONHIDE] = hooks.call<MiniLifecycleImpl>('getMiniLifecycleImpl')!.app
   const appObj = {
     config,
     mount: appRef.mount,
@@ -93,10 +102,14 @@ export function createSolidApp(App: SolidComponent, config: Record<string, unkno
   }
 
   function triggerAppHook(lifecycle: string, ...args: unknown[]) {
-    const value = (App as any)[lifecycle]
+    const value = App[lifecycle]
     if (typeof value === 'function') value(...args)
   }
 
   Current.app = appObj
   return appObj
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object'
 }

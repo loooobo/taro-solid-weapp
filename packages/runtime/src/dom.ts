@@ -14,6 +14,13 @@ export interface MiniDataNode {
   [key: string]: unknown
 }
 
+export interface MiniEventPayload {
+  type: string
+  detail?: unknown
+  currentTarget?: { dataset?: { sid?: string } }
+  target?: { dataset?: { sid?: string } }
+}
+
 export class TaroEvent {
   bubbles = true
   cancelBubble = false
@@ -520,7 +527,7 @@ export const eventSource = {
   }
 }
 
-export function eventHandler(mpEvent: any) {
+export function eventHandler(mpEvent: MiniEventPayload) {
   // WXML events only give us data-sid, so bridge back to the in-memory node
   // before dispatching through the DOM-style bubbling path.
   const sid = mpEvent?.currentTarget?.dataset?.sid ?? mpEvent?.target?.dataset?.sid

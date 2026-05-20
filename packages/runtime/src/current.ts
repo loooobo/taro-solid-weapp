@@ -1,7 +1,34 @@
 export interface CurrentState {
-  app: any
-  page: any
-  router: any
+  app: RuntimeApp | null
+  page: MiniInstance | null
+  router: CurrentRouter | null
+}
+
+export interface RuntimeComponent {
+  (props?: Record<string, unknown>): unknown
+  [key: string]: unknown
+}
+
+export interface RuntimeApp {
+  mount(component: RuntimeComponent, id: string, cb?: () => void, mpCtx?: MiniInstance): void
+  unmount(id: string, cb?: () => void): void
+  [key: string]: unknown
+}
+
+export interface MiniInstance {
+  data?: Record<string, unknown>
+  config?: Record<string, unknown>
+  setData?: (data: Record<string, unknown>, cb?: () => void) => void
+  getPageId?: () => string | number
+  $taroPath?: string
+  $taroParams?: Record<string, unknown>
+  [key: string]: unknown
+}
+
+export interface CurrentRouter {
+  params: Record<string, unknown>
+  path: string
+  $taroPath: string
 }
 
 const globalKey = '__solidWeappCurrent'

@@ -1,4 +1,4 @@
-export type HookCallback = (...args: any[]) => any
+export type HookCallback = (...args: unknown[]) => unknown
 
 class Hooks {
   private readonly taps = new Map<string, HookCallback[]>()
@@ -9,15 +9,15 @@ class Hooks {
     this.taps.set(name, list)
   }
 
-  call(name: string, ...args: any[]) {
+  call<T = unknown>(name: string, ...args: unknown[]) {
     const list = this.taps.get(name)
     if (!list?.length) return undefined
-    let result: any
+    let result: unknown
     for (const cb of list) {
       const next = cb(...args)
       if (next !== undefined) result = next
     }
-    return result
+    return result as T | undefined
   }
 
   clear() {
@@ -38,4 +38,11 @@ hooks.tap('getMiniLifecycleImpl', () => ({
   component: ['attached', 'detached']
 }))
 
-hooks.tap('getLifecycle', (instance, lifecycle: string) => instance?.[lifecycle])
+hooks.tap('getLifecycle', (instance, lifecycle) => {
+  if (!isRecord(instance) || typeof lifecycle !== 'string') return undefined
+  return instance[lifecycle]
+})
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object'
+}
