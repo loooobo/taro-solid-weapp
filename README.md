@@ -36,7 +36,7 @@ In watch mode, mini HMR follows Taro's WeChat behavior: it is enabled only when 
 Supported in this first pass:
 
 - WeChat mini program output: `app.js`, `app.json`, page `.js/.wxml/.json`, `base.wxml`, `utils.wxs`.
-- Solid universal JSX transform via `babel-plugin-transform-solid-jsx` with `generate: "universal"`, `uniqueTransform: true`, and `moduleName: "@taro-solid-weapp/solid/reconciler"`.
+- Solid universal JSX transform via upstream `babel-plugin-jsx-dom-expressions` with `generate: "universal"`, `uniqueTransform: true`, and `moduleName: "@taro-solid-weapp/solid/reconciler"`.
 - Basic `document` / `window`, element creation, attributes, dataset, events, bubbling, `ref`, and imperative element access.
 
 Explicitly deferred:

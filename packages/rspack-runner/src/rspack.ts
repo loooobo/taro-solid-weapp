@@ -153,10 +153,12 @@ function babelRule() {
       babelrc: false,
       configFile: false,
       presets: [
-        ['@babel/preset-typescript', { isTSX: true, allExtensions: true }],
-        // Taro's Solid JSX package is named like a plugin but exposes a Babel
-        // preset wrapper. The universal branch targets our reconciler package.
-        ['module:babel-plugin-transform-solid-jsx', {
+        ['@babel/preset-typescript', { isTSX: true, allExtensions: true }]
+      ],
+      plugins: [
+        // Use the upstream JSX DOM Expressions plugin directly and target our
+        // universal reconciler package.
+        ['babel-plugin-jsx-dom-expressions', {
           generate: 'universal',
           uniqueTransform: true,
           moduleName: '@taro-solid-weapp/solid/reconciler',
