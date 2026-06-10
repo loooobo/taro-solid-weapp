@@ -67,9 +67,6 @@ export async function runRspack(ctx: MiniCompilerContext, watch = false): Promis
     mode: 'development',
     devtool: false,
     target: ['web', 'es2017'],
-    experiments: {
-      css: true
-    },
     entry: entries,
     output: {
       path: ctx.outputRoot,
@@ -130,8 +127,7 @@ export async function runRspack(ctx: MiniCompilerContext, watch = false): Promis
                 loaderMeta,
                 runtimePath: ['@taro-solid-weapp/weapp/runtime']
               }
-            },
-            babelRule()
+            }
           ]
         },
         {
@@ -143,8 +139,7 @@ export async function runRspack(ctx: MiniCompilerContext, watch = false): Promis
                 pages: Object.fromEntries([...ctx.filesConfig.entries()]),
                 loaderMeta
               }
-            },
-            babelRule()
+            }
           ]
         },
         {
