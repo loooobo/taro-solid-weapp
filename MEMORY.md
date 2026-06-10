@@ -60,7 +60,7 @@
 - P0 代码侧已补齐：
   - WXML 常见事件统一绑定到 `eh`，runtime 会忽略真实小程序祖先冒泡产生的重复回调。
   - Solid JSX `setProp` 支持 class/className、style object/string、dataset、boolean attr、短横线属性转 camelCase、事件名大小写归一和 `catch/onCatch` 阻止冒泡语义。
-  - `view/text/button/input/image/scroll-view` 已补常见 WeApp 属性透传。
+  - `view/text/button/input/textarea/image/scroll-view` 已补常见 WeApp 属性透传。
 
 ## 已验证
 

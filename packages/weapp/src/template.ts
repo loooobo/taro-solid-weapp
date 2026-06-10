@@ -20,6 +20,7 @@ const commonEvents = [
   'focus',
   'blur',
   'confirm',
+  'linechange',
   'keyboardheightchange',
   'change',
   'submit',
@@ -93,6 +94,30 @@ const componentAttrs: Record<string, string[]> = {
     'safePasswordSalt',
     'safePasswordCustomHash'
   ],
+  textarea: [
+    'hidden',
+    'value',
+    'placeholder',
+    'placeholderStyle',
+    'placeholderClass',
+    'disabled',
+    'maxlength',
+    'autoFocus',
+    'focus',
+    'autoHeight',
+    'fixed',
+    'cursorSpacing',
+    'cursor',
+    'showConfirmBar',
+    'selectionStart',
+    'selectionEnd',
+    'adjustPosition',
+    'holdKeyboard',
+    'disableDefaultPadding',
+    'confirmType',
+    'confirmHold',
+    'adjustKeyboardTo'
+  ],
   image: ['hidden', 'src', 'mode', 'webp', 'lazyLoad', 'showMenuByLongpress'],
   'scroll-view': [
     'hidden',
@@ -138,7 +163,7 @@ export class Template {
   }
 
   readonly supportXS = true
-  readonly components = ['view', 'text', 'button', 'input', 'image', 'scroll-view']
+  readonly components = ['view', 'text', 'button', 'input', 'textarea', 'image', 'scroll-view']
   // WeChat WXML does not reliably expand self-recursive templates. Generate a
   // finite stack of node_N templates, matching Taro's non-recursive direction.
   readonly maxTemplateDepth = 16
@@ -220,7 +245,7 @@ ${this.buildChildren(nextTemplateName)}
     : ''}`
     }
 
-    if (name === 'input' || name === 'image') {
+    if (isVoidComponent(name)) {
       return `  <${name} wx:elif="{{i.nn === '${name}'${cleanCondition}}}" ${cleanAttrs} />${singleAttrTemplates}${hasComponentAttrs
     ? `
   <${name} wx:elif="{{i.nn === '${name}'}}" ${attrs} />`
@@ -240,7 +265,7 @@ ${this.buildChildren(nextTemplateName)}
   // Helper for the narrow branches keyed by i.ha, e.g. openType -> only
   // open-type instead of the full button prop surface.
   private buildComponentTemplateVariant(name: string, condition: string, attrs: string, nextTemplateName: string) {
-    if (name === 'input' || name === 'image') {
+    if (isVoidComponent(name)) {
       return `
   <${name} wx:elif="{{i.nn === '${name}' && ${condition}}}" ${attrs} />`
     }
@@ -277,4 +302,8 @@ ${this.buildChildren(nextTemplateName)}
 
 function toWeappAttr(name: string) {
   return name.replace(/[A-Z]/g, char => `-${char.toLowerCase()}`)
+}
+
+function isVoidComponent(name: string) {
+  return name === 'input' || name === 'textarea' || name === 'image'
 }

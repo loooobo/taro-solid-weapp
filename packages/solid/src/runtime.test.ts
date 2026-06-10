@@ -92,6 +92,27 @@ describe('Solid app and page bridge', () => {
     expect(button.toJSON().ha).toBeUndefined()
   })
 
+  it('normalizes textarea props and removes false boolean attrs', () => {
+    const textarea = createElement('textarea')
+
+    setProp(textarea, 'placeholder-class', 'textarea-placeholder')
+    setProp(textarea, 'auto-height', true)
+    setProp(textarea, 'disable-default-padding', false)
+    setProp(textarea, 'confirm-type', 'return')
+
+    expect(textarea.toJSON()).toMatchObject({
+      nn: 'textarea',
+      placeholderClass: 'textarea-placeholder',
+      autoHeight: true,
+      confirmType: 'return',
+      ha: true
+    })
+    expect(textarea.toJSON().disableDefaultPadding).toBeUndefined()
+
+    setProp(textarea, 'auto-height', false)
+    expect(textarea.toJSON().autoHeight).toBeUndefined()
+  })
+
   it('runs page lifecycle hooks around mount and unload', async () => {
     createSolidApp(() => null, {})
 

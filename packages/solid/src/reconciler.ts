@@ -172,6 +172,18 @@ const booleanPropsByElement = createBooleanPropsMap({
     'holdKeyboard',
     'alwaysEmbed'
   ],
+  textarea: [
+    'disabled',
+    'autoFocus',
+    'focus',
+    'autoHeight',
+    'fixed',
+    'showConfirmBar',
+    'adjustPosition',
+    'holdKeyboard',
+    'disableDefaultPadding',
+    'confirmHold'
+  ],
   image: ['webp', 'lazyLoad', 'showMenuByLongpress'],
   'scroll-view': [
     'scrollX',

@@ -144,6 +144,46 @@ export type InputProps = StandardProps & {
   onKeyboardHeightChange?: WeappEventHandler<KeyboardHeightChangeDetail>
 }
 
+export interface TextareaBlurDetail extends InputValueDetail {
+  cursor: number
+}
+
+export interface TextareaLineChangeDetail {
+  height: number
+  heightRpx: number
+  lineCount: number
+}
+
+export type TextareaProps = StandardProps & {
+  value?: string
+  placeholder?: string
+  placeholderStyle?: string
+  placeholderClass?: string
+  disabled?: boolean
+  maxlength?: number
+  autoFocus?: boolean
+  focus?: boolean
+  autoHeight?: boolean
+  fixed?: boolean
+  cursorSpacing?: number
+  cursor?: number
+  showConfirmBar?: boolean
+  selectionStart?: number
+  selectionEnd?: number
+  adjustPosition?: boolean
+  holdKeyboard?: boolean
+  disableDefaultPadding?: boolean
+  confirmType?: 'send' | 'search' | 'next' | 'go' | 'done' | 'return'
+  confirmHold?: boolean
+  adjustKeyboardTo?: 'cursor' | 'bottom'
+  onFocus?: WeappEventHandler<InputFocusDetail>
+  onBlur?: WeappEventHandler<TextareaBlurDetail>
+  onLineChange?: WeappEventHandler<TextareaLineChangeDetail>
+  onInput?: WeappEventHandler<InputDetail>
+  onConfirm?: WeappEventHandler<InputValueDetail>
+  onKeyboardHeightChange?: WeappEventHandler<KeyboardHeightChangeDetail>
+}
+
 export type ImageMode =
   | 'scaleToFill'
   | 'aspectFit'
@@ -239,6 +279,7 @@ export interface WeappIntrinsicElements {
   text: TextProps
   button: ButtonProps
   input: InputProps
+  textarea: TextareaProps
   image: ImageProps
   'scroll-view': ScrollViewProps
 }

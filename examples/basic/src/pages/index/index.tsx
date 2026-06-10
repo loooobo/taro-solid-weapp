@@ -16,6 +16,7 @@ export default function Index() {
       <button onTap={()=> s.list.pop()}>test1</button>
       <button onTap={()=> s.list.push('new item')}>test2</button>
       <button onTap={()=> wx.navigateTo({ url: '/pages/two/index' })}>test131</button>
+      <textarea></textarea>
 
       {/* <view>count:{count()}</view> */}
       <Test show={count() % 2 === 0}/>
