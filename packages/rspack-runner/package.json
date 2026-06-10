@@ -17,7 +17,11 @@
     "@taro-solid-weapp/solid": "0.1.0",
     "@taro-solid-weapp/weapp": "0.1.0",
     "@rspack/core": "^1.1.8",
-    "babel-loader": "^9.2.1"
+    "babel-loader": "^9.2.1",
+    "weapp-tailwindcss": "^5.0.6"
+  },
+  "peerDependencies": {
+    "tailwindcss": "^3.4.0"
   },
   "devDependencies": {
     "@types/node": "^22.10.2"

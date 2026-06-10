@@ -1,6 +1,7 @@
 import { createSignal, For, Show } from 'solid-js'
 import type { TaroElement } from '@taro-solid-weapp/runtime'
 import { createMutable } from 'solid-js/store'
+import './index.css'
 
 export default function Index() {
   const [count, setCount] = createSignal(0)
@@ -11,8 +12,8 @@ export default function Index() {
   })
 
   return (
-    <view class="page" ref={boxRef}>
-      <text>Hello Solid WeApp</text>
+    <view class="page min-h-[12rem] bg-slate-100 px-4" ref={boxRef}>
+      <text class="page-title text-lg font-semibold text-slate-800">Hello Solid WeApp</text>
       <button onTap={()=> s.list.pop()}>test1</button>
       <button onTap={()=> s.list.push('new item')}>test2</button>
       <button onTap={()=> wx.navigateTo({ url: '/pages/two/index' })}>test131</button>

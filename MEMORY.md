@@ -1,12 +1,12 @@
 # Solid WeApp Rspack Lite Memory
 
-更新时间：2026-05-15
+更新时间：2026-06-10
 
 ## 当前目标
 
-构建一个独立仓库的 Solid + 微信小程序 + Rspack 精简版，不接入现有 `taro build/create-app`。第一阶段只交付基础 DOM/BOM、事件、属性、ref、Solid universal JSX、mini app/page 装配和 WeApp WXML/JSON/WXS 产物。
+构建一个独立仓库的 Solid + 微信小程序 + Rspack 精简版，不接入现有 `taro build/create-app`。当前已交付基础 DOM/BOM、事件、属性、ref、Solid universal JSX、mini app/page 装配、WeApp WXML/JSON/WXS 产物，以及基础 CSS/Tailwind CSS v3 管线。
 
-明确不做：native/custom component、CSS pipeline、分包、多平台、多框架、Portal、插件生态、现有 Taro CLI/create-app adapter。
+明确不做：native/custom component、CSS 预处理器/CSS Modules、分包、多平台、多框架、Portal、通用插件生态、现有 Taro CLI/create-app adapter。
 
 参考taro源码：`D:\taro-solid-weapp\.taro`
 
@@ -50,12 +50,17 @@
   - 构建后会 patch 入口脚本，插入 `require("./runtime.js")` / `require("./common.js")` 及页面相对路径 preload；chunk 产物使用 Taro 对齐的 `webpackJsonp` 形态，避免依赖微信开发者工具无法可靠收集的动态 require。
   - `MiniCompilerContext.commonChunks` 会从 Rspack stats 写入实际公共 chunk 名，当前示例为 `["runtime", "common"]`。
   - watch/dev 模式会读取微信项目配置的 `setting.compileHotReLoad`，与 Taro mini 侧一致地让微信开发者工具处理页面热重载；不启用 Rspack `HotModuleReplacementPlugin`，也不注入页面模块缓存清理，避免生成额外全局更新信号触发全量刷新。
+  - Rspack 原生 CSS 支持：入口导入 `.css` 后按入口名输出 `.wxss`，CSS 模块不会被抽到不可自动加载的 `common.wxss`。
+  - 当存在 `src/app.css` 与 `tailwind.config.*` 时固定启用 `weapp-tailwindcss@5`，支持 Tailwind CSS v3 生成及 JS/WXSS 类名同步转义；不启用 `rem2rpx`。
+  - watch 模式会显式监听 Tailwind 配置和源码目录，并将 compilation 中更新后的 WXSS asset 写回磁盘，绕过 Rspack 1.x 对未变化 CSS chunk 的增量落盘遗漏。
 - 示例应用已实现：
   - `Hello Solid WeApp`
   - signal 更新
   - `onTap` 事件
   - ref 命令式访问
   - 简单列表渲染
+  - `app.css` 与页面 CSS 输出
+  - Tailwind CSS v3 普通工具类和任意值类
   - `project.config.json` 指向 `dist/`
 - P0 代码侧已补齐：
   - WXML 常见事件统一绑定到 `eh`，runtime 会忽略真实小程序祖先冒泡产生的重复回调。
@@ -104,6 +109,8 @@ npm run build:example
   - 断言 `solid-js` 与 runtime 模块进入 `common.js`，不再同时内联到 app/page。
   - mock 执行生成的公共 chunk + app/page 入口后，tap 事件可更新到 `count: 1`。
   - 多页面构建已覆盖：两个 page entry、各自 `.json/.wxml/.js`、页面配置合并、`app.json.pages` 顺序、公共 chunk 静态 preload、两个 Page mock onLoad 后 root data 相互独立。
+  - CSS/Tailwind 构建已覆盖：`app.wxss`、页面 `.wxss`、普通 CSS、Tailwind v3 工具类、任意值转义、保留 `rem`，且不生成 `common.wxss`。
+  - Tailwind watch 已覆盖：TSX 新增工具类、`tailwind.config.*` safelist 变化均会在同一 dev 进程内更新 `app.wxss`。
 - 页面/组件运行时集成：
   - page `onLoad/onReady/onShow/onHide/onUnload` 顺序与卸载清理已覆盖。
   - `createComponentConfig` 最小 attached/detached 已覆盖：attached 可挂载 Solid 组件并 setData，detached 调用同一 `$taroPath` unmount。
@@ -129,6 +136,8 @@ examples/basic/dist/pages/index/index.js
 - Solid 默认入口在非浏览器环境可能走 server 行为，runner 里必须 alias 到 `solid-js/dist/solid.js`。
 - 微信开发者工具打开 `dist` 时，Windows 上删除目录可能 `EBUSY`，runner 不能用整目录 clean。
 - 当前模板最大深度暂定 16 层，后续需要变成可配置或复用 Taro 更完整的 non-recursive template 策略。
+- Tailwind CSS v3 约定全局入口为 `src/app.css`，配置为项目根目录的 `tailwind.config.*`；runner 不注册 Tailwind PostCSS 插件，生成由 `weapp-tailwindcss@5` 接管。
+- 当前 CSS 仅支持普通 `.css`；Sass、Less、CSS Modules、资源 URL 细节和生产压缩尚未接入。
 
 ## 待实现功能
 
@@ -161,7 +170,7 @@ examples/basic/dist/pages/index/index.js
 
 暂不做但要保留边界：
 
-- CSS pipeline
+- CSS 预处理器、CSS Modules 和可配置样式插件链
 - native/custom component：
   - component loader 到 runner 的收集链路
   - 页面/组件 `usingComponents` 构建输出

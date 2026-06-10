@@ -3,8 +3,11 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { loadMiniProjectConfig } from './config.js'
+import { escape } from 'weapp-tailwindcss/escape'
+import { loadMiniProjectConfig, loadPageConfig, loadUserConfig } from './config.js'
+import { createMiniCompilerContext } from './context.js'
 import { build } from './index.js'
+import { runRspack } from './rspack.js'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 const require = createRequire(import.meta.url)
@@ -212,6 +215,75 @@ describe('Rspack mini chunks', () => {
     expect(collectText(detailCtx.data.root).join('')).toContain('Detail page ready')
     expect(collectText(indexCtx.data.root).join('')).not.toContain('Detail page ready')
     expect(collectText(detailCtx.data.root).join('')).not.toContain('Index page ready')
+  })
+
+  it('emits entry WXSS and transforms Tailwind CSS v3 classes', async () => {
+    const cwd = await createCssProject()
+    await build({ cwd })
+    const dist = path.join(cwd, 'dist')
+
+    await expectDistFiles(dist, [
+      'app.wxss',
+      'pages/index/index.wxss'
+    ])
+
+    const appWxss = await fs.readFile(path.join(dist, 'app.wxss'), 'utf8')
+    const pageWxss = await fs.readFile(path.join(dist, 'pages/index/index.wxss'), 'utf8')
+    const pageJs = await fs.readFile(path.join(dist, 'pages/index/index.js'), 'utf8')
+    const escapedArbitraryClass = escape('min-h-[12rem]')
+
+    expect(appWxss).toContain('.app-static')
+    expect(appWxss).toContain('.px-4')
+    expect(appWxss).toContain('padding-left: 1rem')
+    expect(appWxss).toContain(`.${escapedArbitraryClass}`)
+    expect(appWxss).toContain('min-height: 12rem')
+    expect(appWxss).not.toContain('rpx')
+    expect(pageWxss).toContain('.page-local')
+    expect(pageWxss).toContain('color: #123456')
+    expect(pageJs).toContain(`page-local ${escapedArbitraryClass} px-4`)
+    await expect(fileExists(path.join(dist, 'common.wxss'))).resolves.toBe(false)
+  })
+
+  it('updates Tailwind WXSS when source classes or config change in watch mode', async () => {
+    const cwd = await createCssProject()
+    const appConfig = await loadUserConfig(cwd, 'src/app.config.js')
+    const ctx = createMiniCompilerContext({ cwd, appConfig })
+    for (const page of ctx.pages) {
+      ctx.filesConfig.set(page, await loadPageConfig(ctx.sourceRoot, page))
+    }
+
+    const watching = await runRspack(ctx, true)
+    const appWxss = path.join(cwd, 'dist/app.wxss')
+    const pageSource = path.join(cwd, 'src/pages/index/index.tsx')
+    const tailwindConfig = path.join(cwd, 'tailwind.config.cjs')
+    const contentGlob = path.join(cwd, 'src/**/*.{ts,tsx}').replaceAll(path.sep, '/')
+
+    try {
+      await waitForFileContent(appWxss, content => content.includes('.px-4'))
+      await fs.writeFile(
+        pageSource,
+        `import './index.css'
+export default function Index() {
+  return <view class="page-local min-h-[12rem] px-4 mt-7">Styled</view>
+}
+`
+      )
+      await waitForFileContent(appWxss, content => content.includes('.mt-7'))
+
+      await fs.writeFile(
+        tailwindConfig,
+        `module.exports = {
+  content: [${JSON.stringify(contentGlob)}],
+  safelist: ['pb-9'],
+  corePlugins: { preflight: false }
+}
+`
+      )
+      await waitForFileContent(appWxss, content => content.includes('.pb-9'))
+    } finally {
+      await new Promise<void>(resolve => watching?.close(() => resolve()))
+      await delay(200)
+    }
   })
 
   it('keeps Rspack hot update code out of page and runtime output when hot is enabled', async () => {
@@ -495,8 +567,74 @@ function flush() {
   return new Promise(resolve => setTimeout(resolve, 0))
 }
 
+async function createCssProject() {
+  const cwd = await fs.mkdtemp(path.join(repoRoot, '.tmp-rspack-test-'))
+  tempRoots.push(cwd)
+  const contentGlob = path.join(cwd, 'src/**/*.{ts,tsx}').replaceAll(path.sep, '/')
+
+  await fs.mkdir(path.join(cwd, 'src/pages/index'), { recursive: true })
+  await fs.writeFile(path.join(cwd, 'package.json'), '{"type":"commonjs"}\n')
+  await fs.writeFile(
+    path.join(cwd, 'tailwind.config.cjs'),
+    `module.exports = {
+  content: [${JSON.stringify(contentGlob)}],
+  corePlugins: { preflight: false }
+}
+`
+  )
+  await fs.writeFile(
+    path.join(cwd, 'src/app.config.js'),
+    `module.exports = { pages: ['pages/index/index'] }
+`
+  )
+  await fs.writeFile(
+    path.join(cwd, 'src/app.tsx'),
+    `import './app.css'
+export default function App() { return null }
+`
+  )
+  await fs.writeFile(
+    path.join(cwd, 'src/app.css'),
+    `@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+.app-static { display: block; }
+`
+  )
+  await fs.writeFile(
+    path.join(cwd, 'src/pages/index/index.tsx'),
+    `import './index.css'
+export default function Index() {
+  return <view class="page-local min-h-[12rem] px-4">Styled</view>
+}
+`
+  )
+  await fs.writeFile(
+    path.join(cwd, 'src/pages/index/index.css'),
+    `.page-local { color: #123456; }
+`
+  )
+
+  return cwd
+}
+
 function delay(ms: number) {
   return new Promise(resolve => setTimeout(resolve, ms))
+}
+
+async function waitForFileContent(file: string, predicate: (content: string) => boolean, timeout = 10_000) {
+  const startedAt = Date.now()
+  while (Date.now() - startedAt < timeout) {
+    try {
+      const content = await fs.readFile(file, 'utf8')
+      if (predicate(content)) return content
+    } catch {
+      // The initial watch build may not have emitted the file yet.
+    }
+    await delay(50)
+  }
+  throw new Error(`Timed out waiting for ${file}`)
 }
 
 function resetRuntimeGlobals() {

@@ -1,6 +1,6 @@
 # Solid WeApp Rspack Lite
 
-An independent npm-workspaces prototype for a trimmed Solid + WeChat Mini Program stack. It does not use `taro build`, `create-app`, webpack5 compatibility mode, CSS processing, subpackages, Portal, or multi-platform branches.
+An independent npm-workspaces prototype for a trimmed Solid + WeChat Mini Program stack. It does not use `taro build`, `create-app`, webpack5 compatibility mode, subpackages, Portal, or multi-platform branches.
 
 ## Packages
 
@@ -8,7 +8,7 @@ An independent npm-workspaces prototype for a trimmed Solid + WeChat Mini Progra
 - `@taro-solid-weapp/solid`: Solid adapter, `createSolidApp`, loader metadata, and the universal JSX reconciler target.
 - `@taro-solid-weapp/weapp`: WeApp file type metadata, runtime lifecycle initialization, base WXML and WXS template emitter.
 - `@taro-solid-weapp/rspack-runner`: native Rspack mini runner with app/page loaders, compiler context, config collection, and asset emission.
-- `@examples/basic`: hello world mini app with signal update, event handling, ref access, and list rendering.
+- `@examples/basic`: hello world mini app with signal update, event handling, ref access, list rendering, CSS, and Tailwind CSS v3.
 
 ## Scripts
 
@@ -31,6 +31,41 @@ Open `examples/basic` in WeChat DevTools. The project config points `miniprogram
 
 In watch mode, mini HMR follows Taro's WeChat behavior: it is enabled only when `setting.compileHotReLoad` is `true` in `project.private.config.json` or `project.config.json`.
 
+## CSS And Tailwind CSS v3
+
+Import plain CSS from the owning entry:
+
+```ts
+// src/app.tsx -> dist/app.wxss
+import './app.css'
+
+// src/pages/index/index.tsx -> dist/pages/index/index.wxss
+import './index.css'
+```
+
+Tailwind CSS v3 uses the conventional global entry and config:
+
+```css
+/* src/app.css */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+```
+
+```js
+// tailwind.config.cjs
+module.exports = {
+  content: ['./src/**/*.{ts,tsx}'],
+  corePlugins: { preflight: false }
+}
+```
+
+The runner registers `weapp-tailwindcss` when both `src/app.css` and a `tailwind.config.*` file exist. Tailwind generation and mini-program class escaping are handled by that plugin; do not register the Tailwind PostCSS plugin as a second generator. Units remain unchanged, so Tailwind's default `rem` output stays as `rem`.
+
+In watch mode, changes to source class names and `tailwind.config.*` are reflected in the generated WXSS without restarting `npm run dev`.
+
+The first CSS pass supports plain `.css` only. Sass, Less, CSS Modules, and runtime style injection are not included.
+
 ## Current Scope
 
 Supported in this first pass:
@@ -38,7 +73,8 @@ Supported in this first pass:
 - WeChat mini program output: `app.js`, `app.json`, page `.js/.wxml/.json`, `base.wxml`, `utils.wxs`.
 - Solid universal JSX transform via upstream `babel-plugin-jsx-dom-expressions` with `generate: "universal"`, `uniqueTransform: true`, and `moduleName: "@taro-solid-weapp/solid/reconciler"`.
 - Basic `document` / `window`, element creation, attributes, dataset, events, bubbling, `ref`, and imperative element access.
+- Plain CSS imports with entry-aligned `.wxss` output and Tailwind CSS v3 via `weapp-tailwindcss`.
 
 Explicitly deferred:
 
-- CSS pipeline, subpackages, Portal, multi-platform emitters, multi-framework support, plugin ecosystem integration, and current Taro CLI/create-app adapters.
+- CSS preprocessors/modules, subpackages, Portal, multi-platform emitters, multi-framework support, broader plugin ecosystem integration, and current Taro CLI/create-app adapters.

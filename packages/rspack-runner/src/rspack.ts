@@ -1,8 +1,10 @@
 import fs from 'node:fs/promises'
+import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import rspack from '@rspack/core'
 import { getLoaderMeta } from '@taro-solid-weapp/solid/runtime'
+import { WeappTailwindcss } from 'weapp-tailwindcss/webpack'
 import { emitMiniAssets } from './emit.js'
 import type { MiniCompilerContext } from './context.js'
 
@@ -12,6 +14,8 @@ const pageLoader = path.join(packageRoot, 'loaders', 'page.cjs')
 
 export async function runRspack(ctx: MiniCompilerContext, watch = false) {
   const loaderMeta = getLoaderMeta()
+  const appStyleEntry = path.join(ctx.sourceRoot, 'app.css')
+  const tailwindConfig = findTailwindConfig(ctx.cwd)
   const plugins: rspack.Configuration['plugins'] = [
     new rspack.DefinePlugin({
       'process.env.TARO_PLATFORM': JSON.stringify('mini'),
@@ -19,6 +23,26 @@ export async function runRspack(ctx: MiniCompilerContext, watch = false) {
       'process.env.NODE_ENV': JSON.stringify('development')
     })
   ]
+
+  if (existsSync(appStyleEntry) && tailwindConfig) {
+    plugins.push(new WeappTailwindcss({
+      appType: 'native',
+      tailwindcssBasedir: ctx.cwd,
+      tailwindcss: {
+        cwd: ctx.cwd,
+        config: tailwindConfig
+      },
+      // This lite runner has no separate Taro PostCSS stage. Feed every
+      // Tailwind candidate to the v5 generator so standard and escaped
+      // utilities are emitted by the same weapp-tailwindcss pipeline.
+      tailwindcssPatcherOptions: {
+        filter: () => true
+      },
+      rem2rpx: false,
+      cssEntries: [appStyleEntry]
+    }) as unknown as rspack.RspackPluginInstance)
+    if (watch) plugins.push(tailwindWatchDependenciesPlugin(ctx.sourceRoot, tailwindConfig))
+  }
 
   const entries: Record<string, string> = {
     app: `${ctx.appEntry}?solid-weapp-app`
@@ -33,11 +57,16 @@ export async function runRspack(ctx: MiniCompilerContext, watch = false) {
     mode: 'development',
     devtool: false,
     target: ['web', 'es2017'],
+    experiments: {
+      css: true
+    },
     entry: entries,
     output: {
       path: ctx.outputRoot,
       filename: '[name].js',
       chunkFilename: '[name].js',
+      cssFilename: '[name].wxss',
+      cssChunkFilename: '[name].wxss',
       // Taro mini chunks are registered through webpackJsonp. Keeping this shape
       // lets WeChat DevTools reload changed page chunks without Rspack hot-update files.
       chunkLoadingGlobal: 'webpackJsonp',
@@ -59,7 +88,10 @@ export async function runRspack(ctx: MiniCompilerContext, watch = false) {
             chunks: 'all',
             minChunks: 2,
             enforce: true,
-            reuseExistingChunk: true
+            reuseExistingChunk: true,
+            // Mini programs load app/page WXSS by filename. Keep styles on
+            // their owning entry instead of extracting an unloaded common.wxss.
+            test: module => !String(module.type).startsWith('css')
           }
         }
       }
@@ -109,6 +141,10 @@ export async function runRspack(ctx: MiniCompilerContext, watch = false) {
           test: /\.[cm]?[jt]sx?$/,
           exclude: /node_modules/,
           use: [babelRule()]
+        },
+        {
+          test: /\.css$/i,
+          type: 'css'
         }
       ]
     },
@@ -119,12 +155,13 @@ export async function runRspack(ctx: MiniCompilerContext, watch = false) {
 
   if (watch) {
     await emitMiniAssets(ctx)
-    compiler.watch({}, (error, stats) => {
+    return compiler.watch({}, (error, stats) => {
       const failed = report(error, stats)
       Promise.resolve()
         .then(async () => {
           if (!failed) {
             recordCommonChunks(ctx, stats)
+            await flushWatchStyleAssets(ctx, stats)
             await patchMiniChunks(ctx)
           }
           await emitMiniAssets(ctx)
@@ -275,4 +312,36 @@ ${code}`)
 function relativeRequire(fromDir: string, file: string) {
   const relative = path.relative(fromDir, file).replaceAll(path.sep, '/')
   return relative.startsWith('.') ? relative : `./${relative}`
+}
+
+function findTailwindConfig(cwd: string) {
+  for (const file of ['tailwind.config.js', 'tailwind.config.cjs', 'tailwind.config.mjs', 'tailwind.config.ts']) {
+    const candidate = path.join(cwd, file)
+    if (existsSync(candidate)) return candidate
+  }
+  return undefined
+}
+
+export async function flushWatchStyleAssets(ctx: MiniCompilerContext, stats: rspack.Stats | undefined) {
+  if (!stats) return
+
+  const styleAssets = stats.compilation.getAssets()
+    .filter(asset => asset.name.endsWith(ctx.fileType.style))
+
+  await Promise.all(styleAssets.map(async asset => {
+    const file = path.join(ctx.outputRoot, asset.name)
+    await fs.mkdir(path.dirname(file), { recursive: true })
+    await fs.writeFile(file, asset.source.source())
+  }))
+}
+
+function tailwindWatchDependenciesPlugin(sourceRoot: string, tailwindConfig: string) {
+  return {
+    apply(compiler: rspack.Compiler) {
+      compiler.hooks.thisCompilation.tap('SolidWeappTailwindWatchDependenciesPlugin', compilation => {
+        compilation.fileDependencies.add(tailwindConfig)
+        compilation.contextDependencies.add(sourceRoot)
+      })
+    }
+  }
 }
