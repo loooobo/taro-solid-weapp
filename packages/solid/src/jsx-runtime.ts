@@ -1,3 +1,5 @@
+import type { WeappIntrinsicElements } from './jsx-types.js'
+
 export function jsx(type: any, props: any) {
   return typeof type === 'function' ? type(props) : null
 }
@@ -10,7 +12,5 @@ export namespace JSX {
   export interface ElementChildrenAttribute {
     children: {}
   }
-  export interface IntrinsicElements {
-    [name: string]: any
-  }
+  export interface IntrinsicElements extends WeappIntrinsicElements {}
 }
