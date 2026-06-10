@@ -16,17 +16,17 @@
   "dependencies": {
     "@taro-solid-weapp/solid": "0.1.0",
     "@taro-solid-weapp/weapp": "0.1.0",
-    "@rspack/core": "^1.1.8",
-    "babel-loader": "^9.2.1",
+    "@babel/core": "^7.29.7",
+    "@babel/preset-typescript": "^7.29.7",
+    "@rspack/core": "^2.0.6",
+    "babel-loader": "^10.1.1",
+    "babel-plugin-jsx-dom-expressions": "^0.40.7",
     "weapp-tailwindcss": "^5.0.6"
   },
   "peerDependencies": {
     "tailwindcss": "^3.4.0"
   },
-  "devDependencies": {
-    "@types/node": "^22.10.2"
-  },
   "scripts": {
-    "build": "tsc -b"
+    "build": "tsc -b --force"
   }
 }

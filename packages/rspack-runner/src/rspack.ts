@@ -2,7 +2,17 @@ import fs from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import rspack from '@rspack/core'
+import rspack, {
+  Compilation,
+  DefinePlugin,
+  type Asset,
+  type Compiler,
+  type Configuration,
+  type RspackPluginInstance,
+  type Stats,
+  type StatsChunk,
+  type Watching
+} from '@rspack/core'
 import { getLoaderMeta } from '@taro-solid-weapp/solid/runtime'
 import { WeappTailwindcss } from 'weapp-tailwindcss/webpack'
 import { emitMiniAssets } from './emit.js'
@@ -12,12 +22,12 @@ const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 const appLoader = path.join(packageRoot, 'loaders', 'app.cjs')
 const pageLoader = path.join(packageRoot, 'loaders', 'page.cjs')
 
-export async function runRspack(ctx: MiniCompilerContext, watch = false) {
+export async function runRspack(ctx: MiniCompilerContext, watch = false): Promise<void | Watching> {
   const loaderMeta = getLoaderMeta()
   const appStyleEntry = path.join(ctx.sourceRoot, 'app.css')
   const tailwindConfig = findTailwindConfig(ctx.cwd)
-  const plugins: rspack.Configuration['plugins'] = [
-    new rspack.DefinePlugin({
+  const plugins: Configuration['plugins'] = [
+    new DefinePlugin({
       'process.env.TARO_PLATFORM': JSON.stringify('mini'),
       'process.env.TARO_ENV': JSON.stringify('weapp'),
       'process.env.NODE_ENV': JSON.stringify('development')
@@ -40,7 +50,7 @@ export async function runRspack(ctx: MiniCompilerContext, watch = false) {
       },
       rem2rpx: false,
       cssEntries: [appStyleEntry]
-    }) as unknown as rspack.RspackPluginInstance)
+    }) as unknown as RspackPluginInstance)
     if (watch) plugins.push(tailwindWatchDependenciesPlugin(ctx.sourceRoot, tailwindConfig))
   }
 
@@ -52,7 +62,7 @@ export async function runRspack(ctx: MiniCompilerContext, watch = false) {
     entries[page] = `${path.join(ctx.sourceRoot, `${page}.tsx`)}?solid-weapp-page`
   }
 
-  const config: rspack.Configuration = {
+  const config: Configuration = {
     context: ctx.cwd,
     mode: 'development',
     devtool: false,
@@ -91,7 +101,7 @@ export async function runRspack(ctx: MiniCompilerContext, watch = false) {
             reuseExistingChunk: true,
             // Mini programs load app/page WXSS by filename. Keep styles on
             // their owning entry instead of extracting an unloaded common.wxss.
-            test: module => !String(module.type).startsWith('css')
+            test: (module: { type?: unknown }) => !String(module.type).startsWith('css')
           }
         }
       }
@@ -208,7 +218,7 @@ function babelRule() {
   }
 }
 
-function report(error: Error | null | undefined, stats: rspack.Stats | undefined) {
+function report(error: Error | null | undefined, stats: Stats | undefined) {
   if (error) {
     console.error(error)
     return error
@@ -223,17 +233,17 @@ function report(error: Error | null | undefined, stats: rspack.Stats | undefined
   return undefined
 }
 
-function recordCommonChunks(ctx: MiniCompilerContext, stats: rspack.Stats | undefined) {
+function recordCommonChunks(ctx: MiniCompilerContext, stats: Stats | undefined) {
   if (!stats) return
 
   const entryNames = new Set(['app', ...ctx.pages])
   const info = stats.toJson({ all: false, chunks: true })
-  const chunks = info.chunks ?? []
+  const chunks: StatsChunk[] = info.chunks ?? []
   const commonChunks = new Set<string>()
 
   for (const chunk of chunks) {
     const names = (chunk.names ?? []).map(String).filter(Boolean)
-    if (names.some(name => entryNames.has(name))) continue
+    if (names.some((name: string) => entryNames.has(name))) continue
 
     if (names.length) {
       for (const name of names) commonChunks.add(name)
@@ -322,13 +332,13 @@ function findTailwindConfig(cwd: string) {
   return undefined
 }
 
-export async function flushWatchStyleAssets(ctx: MiniCompilerContext, stats: rspack.Stats | undefined) {
+export async function flushWatchStyleAssets(ctx: MiniCompilerContext, stats: Stats | undefined) {
   if (!stats) return
 
-  const styleAssets = stats.compilation.getAssets()
-    .filter(asset => asset.name.endsWith(ctx.fileType.style))
+  const styleAssets: Asset[] = stats.compilation.getAssets()
+    .filter((asset: Asset) => asset.name.endsWith(ctx.fileType.style))
 
-  await Promise.all(styleAssets.map(async asset => {
+  await Promise.all(styleAssets.map(async (asset: Asset) => {
     const file = path.join(ctx.outputRoot, asset.name)
     await fs.mkdir(path.dirname(file), { recursive: true })
     await fs.writeFile(file, asset.source.source())
@@ -337,8 +347,8 @@ export async function flushWatchStyleAssets(ctx: MiniCompilerContext, stats: rsp
 
 function tailwindWatchDependenciesPlugin(sourceRoot: string, tailwindConfig: string) {
   return {
-    apply(compiler: rspack.Compiler) {
-      compiler.hooks.thisCompilation.tap('SolidWeappTailwindWatchDependenciesPlugin', compilation => {
+    apply(compiler: Compiler) {
+      compiler.hooks.thisCompilation.tap('SolidWeappTailwindWatchDependenciesPlugin', (compilation: Compilation) => {
         compilation.fileDependencies.add(tailwindConfig)
         compilation.contextDependencies.add(sourceRoot)
       })

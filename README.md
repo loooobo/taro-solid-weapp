@@ -31,6 +31,13 @@ Open `examples/basic` in WeChat DevTools. The project config points `miniprogram
 
 In watch mode, mini HMR follows Taro's WeChat behavior: it is enabled only when `setting.compileHotReLoad` is `true` in `project.private.config.json` or `project.config.json`.
 
+## Dependency Layout
+
+- Keep repository-wide development tools in the workspace root, such as TypeScript, Vitest, and shared CLI entrypoints.
+- Keep published package runtime requirements in the owning package. For example, `@taro-solid-weapp/rspack-runner` owns its Rspack and Babel toolchain because the build pipeline executes from that package.
+- Keep consumer-only app dependencies in the example package. `@examples/basic` keeps `solid-js` and `tailwindcss` because they model what a real mini app installs.
+- Use peer dependencies only for capabilities the consumer is expected to provide, such as `tailwindcss` for the runner.
+
 ## CSS And Tailwind CSS v3
 
 Import plain CSS from the owning entry:

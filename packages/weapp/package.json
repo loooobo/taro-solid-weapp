@@ -18,6 +18,6 @@
     "@taro-solid-weapp/runtime": "0.1.0"
   },
   "scripts": {
-    "build": "tsc -b"
+    "build": "tsc -b --force"
   }
 }

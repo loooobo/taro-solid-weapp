@@ -24,9 +24,9 @@
   },
   "dependencies": {
     "@taro-solid-weapp/runtime": "0.1.0",
-    "solid-js": "^1.9.3"
+    "solid-js": "^1.9.13"
   },
   "scripts": {
-    "build": "tsc -b"
+    "build": "tsc -b --force"
   }
 }
