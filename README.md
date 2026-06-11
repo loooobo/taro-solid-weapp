@@ -43,7 +43,7 @@ In watch mode, mini HMR follows Taro's WeChat behavior: it is enabled only when 
 Import plain CSS from the owning entry:
 
 ```ts
-// src/app.tsx -> dist/app.wxss
+// src/app.tsx -> dist/common.wxss
 import './app.css'
 
 // src/pages/index/index.tsx -> dist/pages/index/index.wxss
@@ -67,9 +67,9 @@ module.exports = {
 }
 ```
 
-The runner registers `weapp-tailwindcss` when both `src/app.css` and a `tailwind.config.*` file exist. Tailwind generation and mini-program class escaping are handled by that plugin; do not register the Tailwind PostCSS plugin as a second generator. Units remain unchanged, so Tailwind's default `rem` output stays as `rem`.
+The runner keeps `dist/app.wxss` stable with `@import "common.wxss";` and writes app-level CSS to `dist/common.wxss`. This prevents app style updates from making WeChat DevTools treat `app.wxss` as changed. The runner registers `weapp-tailwindcss` when both `src/app.css` and a `tailwind.config.*` file exist. Tailwind generation and mini-program class escaping are handled by that plugin; do not register the Tailwind PostCSS plugin as a second generator. Units remain unchanged, so Tailwind's default `rem` output stays as `rem`.
 
-In watch mode, changes to source class names and `tailwind.config.*` are reflected in the generated WXSS without restarting `npm run dev`.
+In watch mode, changes to source class names and `tailwind.config.*` are reflected in `common.wxss` without restarting `npm run dev`, while unchanged style assets are not rewritten.
 
 The first CSS pass supports plain `.css` only. Sass, Less, CSS Modules, and runtime style injection are not included.
 
@@ -80,7 +80,7 @@ Supported in this first pass:
 - WeChat mini program output: `app.js`, `app.json`, page `.js/.wxml/.json`, `base.wxml`, `utils.wxs`.
 - Solid universal JSX transform via upstream `babel-plugin-jsx-dom-expressions` with `generate: "universal"`, `uniqueTransform: true`, and `moduleName: "@taro-solid-weapp/solid/reconciler"`.
 - Basic `document` / `window`, element creation, attributes, dataset, events, bubbling, `ref`, and imperative element access.
-- Plain CSS imports with entry-aligned `.wxss` output and Tailwind CSS v3 via `weapp-tailwindcss`.
+- Plain CSS imports with app styles isolated in `common.wxss`, page-aligned `.wxss` output, and Tailwind CSS v3 via `weapp-tailwindcss`.
 
 Explicitly deferred:
 

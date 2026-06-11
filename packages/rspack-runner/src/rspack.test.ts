@@ -30,8 +30,10 @@ describe('Rspack mini chunks', () => {
     await expectDistFiles(dist, [
       'app.js',
       'app.json',
+      'app.wxss',
       'runtime.js',
       'common.js',
+      'common.wxss',
       'base.wxml',
       'utils.wxs',
       'pages/index/index.js',
@@ -41,6 +43,8 @@ describe('Rspack mini chunks', () => {
     expect(ctx.commonChunks).toEqual(['runtime', 'common'])
 
     const appJs = await fs.readFile(path.join(dist, 'app.js'), 'utf8')
+    const appWxss = await fs.readFile(path.join(dist, 'app.wxss'), 'utf8')
+    const commonWxss = await fs.readFile(path.join(dist, 'common.wxss'), 'utf8')
     const appJson = JSON.parse(await fs.readFile(path.join(dist, 'app.json'), 'utf8'))
     const pageJs = await fs.readFile(path.join(dist, 'pages/index/index.js'), 'utf8')
     const pageJson = JSON.parse(await fs.readFile(path.join(dist, 'pages/index/index.json'), 'utf8'))
@@ -51,6 +55,8 @@ describe('Rspack mini chunks', () => {
     const utilsWxs = await fs.readFile(path.join(dist, 'utils.wxs'), 'utf8')
 
     expect(appJson.pages).toEqual(['pages/index/index'])
+    expect(appWxss).toBe('@import "common.wxss";\n')
+    expect(commonWxss).toBe('')
     expect(pageJson).toMatchObject({
       usingComponents: {},
       navigationBarTitleText: 'Hello Solid'
@@ -224,24 +230,26 @@ describe('Rspack mini chunks', () => {
 
     await expectDistFiles(dist, [
       'app.wxss',
+      'common.wxss',
       'pages/index/index.wxss'
     ])
 
     const appWxss = await fs.readFile(path.join(dist, 'app.wxss'), 'utf8')
+    const commonWxss = await fs.readFile(path.join(dist, 'common.wxss'), 'utf8')
     const pageWxss = await fs.readFile(path.join(dist, 'pages/index/index.wxss'), 'utf8')
     const pageJs = await fs.readFile(path.join(dist, 'pages/index/index.js'), 'utf8')
     const escapedArbitraryClass = escape('min-h-[12rem]')
 
-    expect(appWxss).toContain('.app-static')
-    expect(appWxss).toContain('.px-4')
-    expect(appWxss).toContain('padding-left: 1rem')
-    expect(appWxss).toContain(`.${escapedArbitraryClass}`)
-    expect(appWxss).toContain('min-height: 12rem')
-    expect(appWxss).not.toContain('rpx')
+    expect(appWxss).toBe('@import "common.wxss";\n')
+    expect(commonWxss).toContain('.app-static')
+    expect(commonWxss).toContain('.px-4')
+    expect(commonWxss).toContain('padding-left: 1rem')
+    expect(commonWxss).toContain(`.${escapedArbitraryClass}`)
+    expect(commonWxss).toContain('min-height: 12rem')
+    expect(commonWxss).not.toContain('rpx')
     expect(pageWxss).toContain('.page-local')
     expect(pageWxss).toContain('color: #123456')
     expect(pageJs).toContain(`page-local ${escapedArbitraryClass} px-4`)
-    await expect(fileExists(path.join(dist, 'common.wxss'))).resolves.toBe(false)
   })
 
   it('updates Tailwind WXSS when source classes or config change in watch mode', async () => {
@@ -254,12 +262,15 @@ describe('Rspack mini chunks', () => {
 
     const watching = await runRspack(ctx, true)
     const appWxss = path.join(cwd, 'dist/app.wxss')
+    const commonWxss = path.join(cwd, 'dist/common.wxss')
     const pageSource = path.join(cwd, 'src/pages/index/index.tsx')
     const tailwindConfig = path.join(cwd, 'tailwind.config.cjs')
     const contentGlob = path.join(cwd, 'src/**/*.{ts,tsx}').replaceAll(path.sep, '/')
 
     try {
-      await waitForFileContent(appWxss, content => content.includes('.px-4'))
+      await waitForFileContent(appWxss, content => content === '@import "common.wxss";\n')
+      await waitForFileContent(commonWxss, content => content.includes('.px-4'))
+      const appWxssMtime = (await fs.stat(appWxss)).mtimeMs
       await fs.writeFile(
         pageSource,
         `import './index.css'
@@ -268,7 +279,8 @@ export default function Index() {
 }
 `
       )
-      await waitForFileContent(appWxss, content => content.includes('.mt-7'))
+      await waitForFileContent(commonWxss, content => content.includes('.mt-7'))
+      expect((await fs.stat(appWxss)).mtimeMs).toBe(appWxssMtime)
 
       await fs.writeFile(
         tailwindConfig,
@@ -279,7 +291,8 @@ export default function Index() {
 }
 `
       )
-      await waitForFileContent(appWxss, content => content.includes('.pb-9'))
+      await waitForFileContent(commonWxss, content => content.includes('.pb-9'))
+      expect((await fs.stat(appWxss)).mtimeMs).toBe(appWxssMtime)
     } finally {
       await new Promise<void>(resolve => watching?.close(() => resolve()))
       await delay(200)

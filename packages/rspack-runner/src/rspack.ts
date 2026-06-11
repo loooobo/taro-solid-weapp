@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import rspack, {
   Compilation,
   DefinePlugin,
+  sources,
   type Asset,
   type Compiler,
   type Configuration,
@@ -54,6 +55,8 @@ export async function runRspack(ctx: MiniCompilerContext, watch = false): Promis
     if (watch) plugins.push(tailwindWatchDependenciesPlugin(ctx.sourceRoot, tailwindConfig))
   }
 
+  plugins.push(isolateAppStylesPlugin())
+
   const entries: Record<string, string> = {
     app: `${ctx.appEntry}?solid-weapp-app`
   }
@@ -96,8 +99,8 @@ export async function runRspack(ctx: MiniCompilerContext, watch = false): Promis
             minChunks: 2,
             enforce: true,
             reuseExistingChunk: true,
-            // Mini programs load app/page WXSS by filename. Keep styles on
-            // their owning entry instead of extracting an unloaded common.wxss.
+            // Keep page styles on their owning entries. App styles are moved
+            // to common.wxss by isolateAppStylesPlugin after CSS transforms.
             test: (module: { type?: unknown }) => !String(module.type).startsWith('css')
           }
         }
@@ -335,9 +338,54 @@ export async function flushWatchStyleAssets(ctx: MiniCompilerContext, stats: Sta
 
   await Promise.all(styleAssets.map(async (asset: Asset) => {
     const file = path.join(ctx.outputRoot, asset.name)
-    await fs.mkdir(path.dirname(file), { recursive: true })
-    await fs.writeFile(file, asset.source.source())
+    await writeFileIfChanged(file, asset.source.source())
   }))
+}
+
+function isolateAppStylesPlugin(): RspackPluginInstance {
+  return {
+    apply(compiler: Compiler) {
+      compiler.hooks.thisCompilation.tap('SolidWeappIsolateAppStylesPlugin', (compilation: Compilation) => {
+        compilation.hooks.processAssets.tap(
+          {
+            name: 'SolidWeappIsolateAppStylesPlugin',
+            // weapp-tailwindcss transforms app.wxss during SUMMARIZE.
+            stage: Compilation.PROCESS_ASSETS_STAGE_REPORT
+          },
+          () => {
+            const appStyle = compilation.getAsset('app.wxss')
+            const commonStyle = appStyle?.source ?? new sources.RawSource('')
+
+            if (compilation.getAsset('common.wxss')) {
+              compilation.updateAsset('common.wxss', commonStyle)
+            } else {
+              compilation.emitAsset('common.wxss', commonStyle)
+            }
+
+            const appImport = new sources.RawSource('@import "common.wxss";\n')
+            if (appStyle) {
+              compilation.updateAsset('app.wxss', appImport)
+            } else {
+              compilation.emitAsset('app.wxss', appImport)
+            }
+          }
+        )
+      })
+    }
+  }
+}
+
+async function writeFileIfChanged(file: string, content: string | Buffer) {
+  const next = Buffer.isBuffer(content) ? content : Buffer.from(content)
+
+  try {
+    if ((await fs.readFile(file)).equals(next)) return
+  } catch {
+    // Missing files are expected on the first build.
+  }
+
+  await fs.mkdir(path.dirname(file), { recursive: true })
+  await fs.writeFile(file, next)
 }
 
 function tailwindWatchDependenciesPlugin(sourceRoot: string, tailwindConfig: string) {
