@@ -12,12 +12,16 @@ import rspack, {
   type RspackPluginInstance,
   type Stats,
   type StatsChunk,
-  type Watching
+  type Watching,
+  type SwcLoaderOptions
 } from '@rspack/core'
+import postcss from 'postcss'
+import tailwindcss from 'tailwindcss'
 import { getLoaderMeta } from '@taro-solid-weapp/solid/runtime'
-import { WeappTailwindcss } from 'weapp-tailwindcss/webpack'
+import { UnifiedWebpackPluginV5 } from 'weapp-tailwindcss/webpack'
 import { emitMiniAssets } from './emit.js'
 import type { MiniCompilerContext } from './context.js'
+import type { TransformOptions as BabelTransformOptions } from "@babel/core";
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const appLoader = path.join(packageRoot, 'loaders', 'app.cjs')
@@ -36,18 +40,31 @@ export async function runRspack(ctx: MiniCompilerContext, watch = false): Promis
   ]
 
   if (existsSync(appStyleEntry) && tailwindConfig) {
-    plugins.push(new WeappTailwindcss({
+    plugins.push(tailwindV3CssPlugin(tailwindConfig, appStyleEntry))
+    plugins.push(new UnifiedWebpackPluginV5({
       appType: 'native',
       tailwindcssBasedir: ctx.cwd,
       tailwindcss: {
-        cwd: ctx.cwd,
-        config: tailwindConfig
+        version: 3,
+        packageName: 'tailwindcss',
+        v3: {
+          cwd: ctx.cwd,
+          config: tailwindConfig
+        }
       },
-      // This lite runner has no separate Taro PostCSS stage. Feed every
-      // Tailwind candidate to the v5 generator so standard and escaped
-      // utilities are emitted by the same weapp-tailwindcss pipeline.
+      // Feed every Tailwind candidate through the weapp-tailwindcss patcher so
+      // standard and escaped utilities are discovered by the same pipeline.
       tailwindcssPatcherOptions: {
         filter: () => true
+      },
+      cssSelectorReplacement: {
+        universal: ['view',
+          'text',
+          'button',
+          'input',
+          'textarea',
+          'image',
+          'scroll-view']
       },
       rem2rpx: false,
       cssEntries: [appStyleEntry]
@@ -146,9 +163,13 @@ export async function runRspack(ctx: MiniCompilerContext, watch = false): Promis
           ]
         },
         {
+          test: /\.(?:js|jsx|mjs|cjs|ts|tsx|mts|cts)$/,
+          use: [swcJsxRule()]
+        },
+        {
           test: /\.[cm]?[jt]sx?$/,
           exclude: /node_modules/,
-          use: [babelRule()]
+          use: [babelJsxRule()]
         },
         {
           test: /\.css$/i,
@@ -191,15 +212,15 @@ export async function runRspack(ctx: MiniCompilerContext, watch = false): Promis
   await emitMiniAssets(ctx)
 }
 
-function babelRule() {
+function babelJsxRule() {
   return {
     loader: 'babel-loader',
     options: {
       babelrc: false,
       configFile: false,
-      presets: [
-        ['@babel/preset-typescript', { isTSX: true, allExtensions: true }]
-      ],
+      parserOpts: {
+        plugins: ["jsx", "typescript", "decorators", "decoratorAutoAccessors"]
+      },
       plugins: [
         // Use the upstream JSX DOM Expressions plugin directly and target our
         // universal reconciler package.
@@ -212,7 +233,16 @@ function babelRule() {
           builtIns: ['For', 'Show', 'Switch', 'Match', 'Index']
         }]
       ]
-    }
+    } satisfies BabelTransformOptions
+  }
+}
+
+function swcJsxRule() {
+  return {
+    loader: 'builtin:swc-loader',
+    options: {
+      detectSyntax: 'auto',
+    } satisfies SwcLoaderOptions,
   }
 }
 
@@ -340,6 +370,33 @@ export async function flushWatchStyleAssets(ctx: MiniCompilerContext, stats: Sta
     const file = path.join(ctx.outputRoot, asset.name)
     await writeFileIfChanged(file, asset.source.source())
   }))
+}
+
+function tailwindV3CssPlugin(tailwindConfig: string, appStyleEntry: string): RspackPluginInstance {
+  return {
+    apply(compiler: Compiler) {
+      compiler.hooks.thisCompilation.tap('SolidWeappTailwindV3CssPlugin', (compilation: Compilation) => {
+        compilation.hooks.processAssets.tapPromise(
+          {
+            name: 'SolidWeappTailwindV3CssPlugin',
+            stage: Compilation.PROCESS_ASSETS_STAGE_OPTIMIZE
+          },
+          async assets => {
+            await Promise.all(Object.entries(assets).map(async ([file, asset]) => {
+              if (!file.endsWith('.wxss') && !file.endsWith('.css')) return
+
+              const rawSource = asset.source().toString()
+              if (!rawSource.includes('@tailwind')) return
+
+              const result = await postcss([tailwindcss({ config: tailwindConfig })])
+                .process(rawSource, { from: appStyleEntry })
+              compilation.updateAsset(file, new sources.RawSource(result.css))
+            }))
+          }
+        )
+      })
+    }
+  }
 }
 
 function isolateAppStylesPlugin(): RspackPluginInstance {

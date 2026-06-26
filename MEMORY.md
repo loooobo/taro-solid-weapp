@@ -51,7 +51,7 @@
   - `MiniCompilerContext.commonChunks` 会从 Rspack stats 写入实际公共 chunk 名，当前示例为 `["runtime", "common"]`。
   - watch/dev 模式会读取微信项目配置的 `setting.compileHotReLoad`，与 Taro mini 侧一致地让微信开发者工具处理页面热重载；不启用 Rspack `HotModuleReplacementPlugin`，也不注入页面模块缓存清理，避免生成额外全局更新信号触发全量刷新。
   - Rspack 原生 CSS 支持：页面入口导入 `.css` 后按入口名输出 `.wxss`；应用级样式输出到 `common.wxss`，`app.wxss` 固定为 `@import "common.wxss";`，避免其变化触发小程序全量重新编译。
-  - 当存在 `src/app.css` 与 `tailwind.config.*` 时固定启用 `weapp-tailwindcss@5`，支持 Tailwind CSS v3 生成及 JS/WXSS 类名同步转义；不启用 `rem2rpx`。
+  - 当存在 `src/app.css` 与 `tailwind.config.*` 时固定启用 `weapp-tailwindcss@4.9.2`，支持 Tailwind CSS v3 生成及 JS/WXSS 类名同步转义；不启用 `rem2rpx`。
   - watch 模式会显式监听 Tailwind 配置和源码目录，并将 compilation 中变化后的 WXSS asset 写回磁盘；写入前比较内容，避免稳定的 `app.wxss` 被重复触碰。
 - 示例应用已实现：
   - `Hello Solid WeApp`
@@ -136,7 +136,7 @@ examples/basic/dist/pages/index/index.js
 - Solid 默认入口在非浏览器环境可能走 server 行为，runner 里必须 alias 到 `solid-js/dist/solid.js`。
 - 微信开发者工具打开 `dist` 时，Windows 上删除目录可能 `EBUSY`，runner 不能用整目录 clean。
 - 当前模板最大深度暂定 16 层，后续需要变成可配置或复用 Taro 更完整的 non-recursive template 策略。
-- Tailwind CSS v3 约定全局入口为 `src/app.css`，配置为项目根目录的 `tailwind.config.*`；runner 不注册 Tailwind PostCSS 插件，生成由 `weapp-tailwindcss@5` 接管。
+- Tailwind CSS v3 约定全局入口为 `src/app.css`，配置为项目根目录的 `tailwind.config.*`；runner 不注册 Tailwind PostCSS 插件，生成由 `weapp-tailwindcss@4.9.2` 接管。
 - 当前 CSS 仅支持普通 `.css`；Sass、Less、CSS Modules、资源 URL 细节和生产压缩尚未接入。
 
 ## 待实现功能

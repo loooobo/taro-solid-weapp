@@ -31,6 +31,38 @@ Open `examples/basic` in WeChat DevTools. The project config points `miniprogram
 
 In watch mode, mini HMR follows Taro's WeChat behavior: it is enabled only when `setting.compileHotReLoad` is `true` in `project.private.config.json` or `project.config.json`.
 
+## Runner Config
+
+The runner can discover `solid-weapp.config.js`, `solid-weapp.config.mjs`, or `solid-weapp.config.cjs` from the project root. Use it for incremental Rspack customization while the runner keeps mini-program-critical fields such as entries, output filenames, runtime/common chunks, Solid aliases, and app/page loaders under internal control.
+
+```js
+// solid-weapp.config.cjs
+module.exports = {
+  sourceRoot: 'src',
+  outputRoot: 'dist',
+  rspack({ rspack, sourceRoot, watch }) {
+    return {
+      resolve: {
+        alias: {
+          '@': sourceRoot
+        }
+      },
+      plugins: [
+        new rspack.DefinePlugin({
+          __DEV__: JSON.stringify(watch)
+        })
+      ]
+    }
+  }
+}
+```
+
+The CLI also accepts an explicit config path:
+
+```sh
+solid-weapp-rspack --config solid-weapp.config.cjs
+```
+
 ## Dependency Layout
 
 - Keep repository-wide development tools in the workspace root, such as TypeScript, Vitest, and shared CLI entrypoints.
