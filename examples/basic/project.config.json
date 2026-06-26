@@ -1,11 +1,11 @@
 {
-  "miniprogramRoot": "dist/",
-  "projectname": "solid-weapp-lite",
-  "appid": "touristappid",
-  "compileType": "miniprogram",
-  "setting": {
-    "es6": false,
-    "minified": false,
-    "compileHotReLoad": true
-  }
+    "miniprogramRoot": "dist/",
+    "projectname": "solid-weapp-lite",
+    "appid": "touristappid",
+    "compileType": "miniprogram",
+    "setting": {
+        "es6": false,
+        "minified": false,
+        "compileHotReLoad": true
+    }
 }

@@ -38,23 +38,23 @@ The runner can discover `solid-weapp.config.js`, `solid-weapp.config.mjs`, or `s
 ```js
 // solid-weapp.config.cjs
 module.exports = {
-  sourceRoot: 'src',
-  outputRoot: 'dist',
-  rspack({ rspack, sourceRoot, watch }) {
-    return {
-      resolve: {
-        alias: {
-          '@': sourceRoot
-        }
-      },
-      plugins: [
-        new rspack.DefinePlugin({
-          __DEV__: JSON.stringify(watch)
-        })
-      ]
+    sourceRoot: "src",
+    outputRoot: "dist",
+    rspack({ rspack, sourceRoot, watch }) {
+        return {
+            resolve: {
+                alias: {
+                    "@": sourceRoot
+                }
+            },
+            plugins: [
+                new rspack.DefinePlugin({
+                    __DEV__: JSON.stringify(watch)
+                })
+            ]
+        };
     }
-  }
-}
+};
 ```
 
 The CLI also accepts an explicit config path:
@@ -76,10 +76,10 @@ Import plain CSS from the owning entry:
 
 ```ts
 // src/app.tsx -> dist/common.wxss
-import './app.css'
+import "./app.css";
 
 // src/pages/index/index.tsx -> dist/pages/index/index.wxss
-import './index.css'
+import "./index.css";
 ```
 
 Tailwind CSS v3 uses the conventional global entry and config:
@@ -94,9 +94,9 @@ Tailwind CSS v3 uses the conventional global entry and config:
 ```js
 // tailwind.config.cjs
 module.exports = {
-  content: ['./src/**/*.{ts,tsx}'],
-  corePlugins: { preflight: false }
-}
+    content: ["./src/**/*.{ts,tsx}"],
+    corePlugins: { preflight: false }
+};
 ```
 
 The runner keeps `dist/app.wxss` stable with `@import "common.wxss";` and writes app-level CSS to `dist/common.wxss`. This prevents app style updates from making WeChat DevTools treat `app.wxss` as changed. The runner registers `weapp-tailwindcss` when both `src/app.css` and a `tailwind.config.*` file exist. Tailwind generation and mini-program class escaping are handled by that plugin; do not register the Tailwind PostCSS plugin as a second generator. Units remain unchanged, so Tailwind's default `rem` output stays as `rem`.

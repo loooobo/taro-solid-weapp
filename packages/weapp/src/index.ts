@@ -1,2 +1,2 @@
-export { weappProgram } from './program.js'
-export { Template } from './template.js'
+export { weappProgram } from "./program.js";
+export { Template } from "./template.js";

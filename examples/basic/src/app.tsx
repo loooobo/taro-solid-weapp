@@ -1,5 +1,5 @@
-import './app.css'
+import "./app.css";
 
 export default function App() {
-  return null
+    return null;
 }

@@ -1,34 +1,34 @@
 {
-  "name": "@taro-solid-weapp/rspack-runner",
-  "version": "0.1.0",
-  "type": "module",
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
-  "bin": {
-    "solid-weapp-rspack": "./dist/cli.js"
-  },
-  "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
+    "name": "@taro-solid-weapp/rspack-runner",
+    "version": "0.1.0",
+    "type": "module",
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "bin": {
+        "solid-weapp-rspack": "./dist/cli.js"
+    },
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "default": "./dist/index.js"
+        }
+    },
+    "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+    },
+    "dependencies": {
+        "@babel/core": "^7.29.7",
+        "@rspack/core": "2.0.8",
+        "@taro-solid-weapp/solid": "0.1.0",
+        "@taro-solid-weapp/weapp": "0.1.0",
+        "babel-loader": "^10.1.1",
+        "babel-plugin-jsx-dom-expressions": "^0.40.7",
+        "weapp-tailwindcss": "4.9.2"
+    },
+    "peerDependencies": {
+        "tailwindcss": "^3.4.0"
+    },
+    "scripts": {
+        "build": "tsc -b --force"
     }
-  },
-  "engines": {
-    "node": "^20.19.0 || >=22.12.0"
-  },
-  "dependencies": {
-    "@babel/core": "^7.29.7",
-    "@rspack/core": "2.0.8",
-    "@taro-solid-weapp/solid": "0.1.0",
-    "@taro-solid-weapp/weapp": "0.1.0",
-    "babel-loader": "^10.1.1",
-    "babel-plugin-jsx-dom-expressions": "^0.40.7",
-    "weapp-tailwindcss": "4.9.2"
-  },
-  "peerDependencies": {
-    "tailwindcss": "^3.4.0"
-  },
-  "scripts": {
-    "build": "tsc -b --force"
-  }
 }

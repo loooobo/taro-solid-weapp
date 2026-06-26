@@ -1,3 +1,3 @@
 export default {
-  navigationBarTitleText: 'Hello Solid2'
-}
+    navigationBarTitleText: "Hello Solid2"
+};

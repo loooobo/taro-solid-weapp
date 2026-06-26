@@ -1,8 +1,8 @@
 .page {
-  box-sizing: border-box;
+    box-sizing: border-box;
 }
 
 .page-title {
-  display: block;
-  margin-bottom: 0.75rem;
+    display: block;
+    margin-bottom: 0.75rem;
 }

@@ -3,5 +3,5 @@
 @tailwind utilities;
 
 .app-static {
-  display: block;
+    display: block;
 }

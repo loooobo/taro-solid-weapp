@@ -1,29 +1,31 @@
 {
-  "name": "taro-solid-weapp-lite",
-  "version": "0.1.0",
-  "private": true,
-  "type": "module",
-  "workspaces": [
-    "packages/*",
-    "examples/*"
-  ],
-  "packageManager": "npm@11.12.1",
-  "engines": {
-    "node": "^20.19.0 || >=22.12.0",
-    "npm": ">=11.0.0"
-  },
-  "scripts": {
-    "build:packages": "tsc -b --force packages/runtime packages/solid packages/weapp packages/rspack-runner",
-    "build:example": "npm run build:packages && npm --workspace @examples/basic run build",
-    "build": "npm run build:example",
-    "dev": "npm run build:packages && npm --workspace @examples/basic run dev",
-    "typecheck": "tsc -b --pretty false",
-    "test": "vitest run"
-  },
-  "devDependencies": {
-    "@types/babel__core": "^7.20.5",
-    "@types/node": "^26.0.1",
-    "typescript": "^6.0.3",
-    "vitest": "^4.1.9"
-  }
+    "name": "taro-solid-weapp-lite",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "workspaces": [
+        "packages/*",
+        "examples/*"
+    ],
+    "packageManager": "npm@11.12.1",
+    "engines": {
+        "node": "^20.19.0 || >=22.12.0",
+        "npm": ">=11.0.0"
+    },
+    "scripts": {
+        "build:packages": "tsc -b --force packages/runtime packages/solid packages/weapp packages/rspack-runner",
+        "build:example": "npm run build:packages && npm --workspace @examples/basic run build",
+        "build": "npm run build:example",
+        "dev": "npm run build:packages && npm --workspace @examples/basic run dev",
+        "typecheck": "tsc -b --pretty false",
+        "test": "vitest run"
+    },
+    "devDependencies": {
+        "@types/babel__core": "^7.20.5",
+        "@types/node": "^26.0.1",
+        "prettier": "^3.8.4",
+        "prettier-plugin-organize-imports": "^4.3.0",
+        "typescript": "^6.0.3",
+        "vitest": "^4.1.9"
+    }
 }
