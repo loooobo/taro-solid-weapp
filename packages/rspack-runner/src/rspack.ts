@@ -168,7 +168,7 @@ export async function runRspack(ctx: MiniCompilerContext, watch = false): Promis
                 },
                 {
                     test: /\.(?:js|jsx|mjs|cjs|ts|tsx|mts|cts)$/,
-                    use: [swcJsxRule()]
+                    use: [swcJsRule()]
                 },
                 {
                     test: /\.[cm]?[jt]sx?$/,
@@ -244,7 +244,7 @@ function babelJsxRule() {
     };
 }
 
-function swcJsxRule() {
+function swcJsRule() {
     return {
         loader: "builtin:swc-loader",
         options: {

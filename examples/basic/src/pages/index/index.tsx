@@ -1,9 +1,14 @@
-import type { TaroElement } from "@taro-solid-weapp/runtime";
+import { getCurrentInstance, type TaroElement } from "@taro-solid-weapp/runtime";
 import { createSignal, For, Show } from "solid-js";
 import { createMutable } from "solid-js/store";
 import "./index.css";
 
-export default function Index() {
+export default function Index(props: any) {
+    // const pages = getCurrentPages();
+    const currentInstance = getCurrentInstance();
+    // const pageInstance = getPageInstance();
+    console.log(currentInstance);
+    
     const [count, setCount] = createSignal(0);
     let boxRef: TaroElement | undefined;
 
